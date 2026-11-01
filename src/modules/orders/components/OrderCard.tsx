@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Check, Package } from 'lucide-react';
 import { supabase } from '../../../lib/supabase'; // Ajustá esta ruta si es necesario
 import Swal from 'sweetalert2';
 import { ARS } from '../../../shared/utils/format';

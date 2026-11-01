@@ -452,7 +452,7 @@ className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-
                 >
                   <option value="">Sin vincular</option>
                   {orders.filter(o => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').map(o => (
-                    <option key={o.id} value={o.id}>{o.customer_name} - {o.business_unit}</option>
+                    <option key={o.id} value={o.id}>{o.customer_name} - {o.businessUnit}</option>
                   ))}
                 </select>
               </div>

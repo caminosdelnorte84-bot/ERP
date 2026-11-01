@@ -8,7 +8,7 @@ import {
   type OrderNote,
   type OrderPayment,
 } from '../store/useOrderStore';
-import { useToastStore } from '../../../shared/components/notifications/useNotifications';
+import { useToastStore } from '../../../store/useToastStore';
 import { useCrmStore } from '../../crm/store/useCrmStore';
 import { itemsTotals, normalizeOrderItems } from '../utils/orderItems';
 import { ARS, formatDate, formatDateTime } from '../../../shared/utils/format';
@@ -24,11 +24,11 @@ import Swal from 'sweetalert2';
 // ✅ Theme centralizado de SwAlert2 - unifica patrones consistentes
 const SWAL = {
   // Opciones base consistentes
-  confirm: { buttonColor: '#10b981', showConfirmButton: true, timer: 1500 },
-  error: { icon: 'error', showConfirmButton: false, timer: 3000 },
-  success: { icon: 'success', showConfirmButton: false, timer: 1500 },
-  warning: { icon: 'warning', showCancelButton: true },
-  question: { icon: 'question', showCancelButton: true },
+  confirm: { buttonColor: '#10b981', showConfirmButton: true, timer: 1500 } as const,
+  error: { icon: 'error' as const, showConfirmButton: false, timer: 3000 } as const,
+  success: { icon: 'success' as const, showConfirmButton: false, timer: 1500 } as const,
+  warning: { icon: 'warning' as const, showCancelButton: true } as const,
+  question: { icon: 'question' as const, showCancelButton: true } as const,
 
   // Helpers de acción
   confirmAction: (title: string, text: string) =>
@@ -99,7 +99,7 @@ function exportToCSV(orders: Order[]) {
     o.advance_payment,
     (o.total_amount || 0) - (o.advance_payment || 0),
     o.due_date,
-    o.business_unit,
+    o.businessUnit,
   ]);
   const csv = [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
@@ -109,6 +109,8 @@ function exportToCSV(orders: Order[]) {
   a.download = `pedidos_${new Date().toISOString().split('T')[0]}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+} // exportToCSV
+
 // formatDate/formatDateTime now imported from '../../../shared/utils/format'
 
 // ========== MAIN COMPONENT ==========
@@ -123,6 +125,7 @@ const OrdersContent = memo(() => {
 
   const { fetchBalances } = useCrmStore();
 
+  const [isLoading, setIsLoading] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<SortField>('date');
@@ -132,6 +135,7 @@ const OrdersContent = memo(() => {
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [isRemitoOpen, setIsRemitoOpen] = useState(false);
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const labelRef = useRef<HTMLDivElement>(null);
 type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
   const [orderForLabel, setOrderForLabel] = useState<LabelOrder | null>(null);
@@ -164,10 +168,10 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
       useToastStore.getState().toast('Ingresá un cantidad válida', { type: 'error' });
       return;
     }
-    if (!qty) return;
+    if (!parsed) return;
     try {
       useToastStore.getState().toast(`Registrando entrega...`, { type: 'info' });
-      await registerPartialDelivery(orderId, [{ itemId, variationId, quantity: Number(qty) }]);
+      await registerPartialDelivery(orderId, [{ itemId, variationId, quantity: parsed }]);
       await fetchOrders();
       useToastStore.getState().toast(`Entrega registrada: ${desc}`, { type: 'success' });
     } catch {
@@ -274,10 +278,10 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
   const filteredOrders = useMemo(() => {
     let result = [...orders];
     if (filter !== 'ALL') result = result.filter((o) => o.status === filter);
-    if (businessFilter !== 'TODOS') result = result.filter((o) => o.business_unit === businessFilter);
+    if (businessFilter !== 'TODOS') result = result.filter((o) => o.businessUnit === businessFilter);
     if (searchTerm) {
       const s = searchTerm.toLowerCase();
-      result = result.filter((o) => o.customer_name?.toLowerCase().includes(s) || o.business_unit?.toLowerCase().includes(s));
+      result = result.filter((o) => o.customer_name?.toLowerCase().includes(s) || o.businessUnit?.toLowerCase().includes(s));
     }
     result.sort((a, b) => {
       let cmp = 0;
@@ -300,7 +304,8 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
 
   const selectedCount = selectedOrders.size;
 
-  {isLoading ? (
+  return (
+    isLoading ? (
               <div className="h-[400px] w-full rounded-lg animate-bounce bg-white dark:bg-slate-800 border border-slate-200/50 flex items-center justify-center">
                 <Skeleton className="w-32 h-16" />
               </div>
@@ -434,11 +439,12 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
       {/* Modals */}
       {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"><OrderForm orderToEdit={editingOrder as unknown as ComponentProps<typeof OrderForm>['orderToEdit']} onClose={() => setShowForm(false)} onSuccess={() => { fetchOrders(); setShowForm(false); }} /></div>}
       <RemitoModal isOpen={isRemitoOpen} onClose={() => setIsRemitoOpen(false)} order={activeOrder} />
-<div style={{ height: 0, overflow: 'hidden', position: 'absolute', left: '-9999px' }}><div ref={labelRef}>{orderForLabel && <OrderLabel order={orderForLabel} />}</div></div>
+      <div style={{ height: 0, overflow: 'hidden', position: 'absolute', left: '-9999px' }}><div ref={labelRef}>{orderForLabel && <OrderLabel order={orderForLabel} />}</div></div>
 
       {/* Order Detail Drawer */}
       {detailOrder && <OrderDetailDrawer order={detailOrder} tab={detailTab} onTabChange={setDetailTab} onClose={() => setDetailOrder(null)} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onStatusChange={handleStatusChange} onSetPriority={setPriority} onSetProductionStage={setProductionStage} />}
     </div>
+    )
   );
 });
 
@@ -501,7 +507,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
           {/* Main Content */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="text-[8px] font-black uppercase bg-brand/10 text-brand px-2 py-0.5 rounded-md">{(order.business_unit || 'GENERAL').replace('_', ' ')}</span>
+              <span className="text-[8px] font-black uppercase bg-brand/10 text-brand px-2 py-0.5 rounded-md">{(order.businessUnit || 'GENERAL').replace('_', ' ')}</span>
               <span className={cn('flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md border', statusConfig.bg, statusConfig.text, statusConfig.border)}>
                 <StatusIcon className="w-2.5 h-2.5" /> {statusConfig.label}
               </span>
@@ -557,7 +563,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
 
         {totalItems > 0 && (
           <div className="mt-2 ml-7">
-<div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1"><div className={cn('h-1 rounded-full transition-colors', progress >= 100 ? 'bg-emerald-500' : 'bg-brand')} style={{ width: `${progress}%` }} /></div>
+              <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1"><div className={cn('h-1 rounded-full transition-colors', progress >= 100 ? 'bg-emerald-500' : 'bg-brand')} style={{ width: `${progress}%` }} /></div>
           </div>
         )}
       </div>
@@ -694,9 +700,9 @@ const KanbanBoard = memo(({ orders, onStatusChange, onOpenDetail }: { orders: Or
             </div>
             <div className="space-y-2">
               {colOrders.map((order) => (
-<div key={order.id} draggable onDragStart={() => handleDragStart(order.id)} onClick={() => onOpenDetail(order)} className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm cursor-grab active:cursor-grabbing hover:shadow-md transition-colors">
+              <div key={order.id} draggable onDragStart={() => handleDragStart(order.id)} onClick={() => onOpenDetail(order)} className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm cursor-grab active:cursor-grabbing hover:shadow-md transition-colors">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <span className="text-[7px] font-black bg-brand/10 text-brand px-1.5 py-0.5 rounded">{(order.business_unit || '').replace('_', ' ')}</span>
+                    <span className="text-[7px] font-black bg-brand/10 text-brand px-1.5 py-0.5 rounded">{(order.businessUnit || '').replace('_', ' ')}</span>
                     {order.priority === 'URGENT' && <Zap className="w-3 h-3 text-rose-500" />}
                   </div>
                   <p className="text-[11px] font-black text-slate-900 dark:text-white truncate">{order.customer_name}</p>
@@ -818,7 +824,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
                 <InfoCard label="Total" value={ARS.format(totalAmount)} />
                 <InfoCard label="Seña" value={ARS.format(advancePayment)} color="emerald" />
                 <InfoCard label="Debe" value={ARS.format(debt)} color={debt > 0 ? 'rose' : 'emerald'} />
-                <InfoCard label="Unidad" value={(order.business_unit || '').replace('_', ' ')} />
+                <InfoCard label="Unidad" value={(order.businessUnit || '').replace('_', ' ')} />
               </div>
 
               {/* Priority */}

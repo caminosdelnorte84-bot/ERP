@@ -176,7 +176,7 @@ export function ProfitabilityDashboard() {
   const unitData = useMemo(() => {
     const buMap = new Map<string, { revenue: number; cost: number; orders: number }>();
     orders.forEach(o => {
-      const bu = o.business_unit || 'GENERAL';
+      const bu = o.businessUnit || 'GENERAL';
       if (!buMap.has(bu)) buMap.set(bu, { revenue: 0, cost: 0, orders: 0 });
       const entry = buMap.get(bu)!;
       entry.revenue += Number(o.total_amount || 0);
@@ -195,9 +195,9 @@ export function ProfitabilityDashboard() {
       let channel = 'DIRECTO';
       const name = (o.customer_name || '').toLowerCase();
       if (name.includes('revendedor') || name.includes('mayorista')) channel = 'MAYORISTA';
-      else if (o.business_unit === 'ROJO_SHOWROOM') channel = 'SHOWROOM';
-      else if (o.business_unit === 'UNIFORMES') channel = 'UNIFORMES';
-      else if (o.business_unit === 'RJ_CO') channel = 'RJ_CO';
+      else if (o.businessUnit === 'ROJO_SHOWROOM') channel = 'SHOWROOM';
+      else if (o.businessUnit === 'UNIFORMES') channel = 'UNIFORMES';
+      else if (o.businessUnit === 'RJ_CO') channel = 'RJ_CO';
       if (!chMap.has(channel)) chMap.set(channel, { revenue: 0, orders: 0 });
       const entry = chMap.get(channel)!;
       entry.revenue += Number(o.total_amount || 0);

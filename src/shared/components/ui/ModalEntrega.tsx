@@ -14,9 +14,6 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
   { value: 'CTA_CTE', label: 'Cta. Cte.', icon: BookOpen },
 ];
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
-
 export const ModalEntrega = ({
   job,
   onClose,
@@ -100,11 +97,7 @@ export const ModalEntrega = ({
                 <div className="mt-1 grid grid-cols-3 gap-2">
                   {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button key={value} type="button" onClick={() => setPayment(value)}
-                      className={`flex flex-col items-center gap-1 py-2.5 rounded-xl border transition-colors $:
-                        payment === value
-                          ? `bg-${accentColor}-600/20 border-${accentColor}-500 text-${accentColor}-300`
-                          : `bg-slate-800 border-slate-700 text-slate-500 hover:text-white hover:border-slate-600`
-                      }`}>
+                      className={`${payment === value ? `bg-${accentColor}-600/20 border-${accentColor}-500 text-${accentColor}-300` : 'bg-slate-800 border-slate-700 text-slate-500 hover:text-white hover:border-slate-600'} flex flex-col items-center gap-1 py-2.5 rounded-xl border transition-colors`}>
                       <Icon size={14} aria-hidden />
                       <span className="text-[9px] font-black uppercase">{label}</span>
                     </button>

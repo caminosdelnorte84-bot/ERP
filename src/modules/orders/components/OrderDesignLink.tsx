@@ -35,7 +35,7 @@ async function uploadDesignImage(
   const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const path = `${companyId}/${fileName}`;
 
-  const { data, error } = await supabase.storage
+  const { error } = await supabase.storage
     .from('designs')
     .upload(path, file, { upsert: true });
 
@@ -186,7 +186,7 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
 
     setIsUploading(true);
     try {
-      const { ref, url } = await uploadDesignImage(companyId, createFile);
+      const { url } = await uploadDesignImage(companyId, createFile);
       const newDesign = await addDesign({
         name: createName.trim(),
         category: 'Manual',
@@ -346,7 +346,7 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
         <div ref={modalContentRef} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4" role="dialog" aria-modal="true">
           <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800">
-              <h2 className="text-sm font-black uppercase tracking-widest text-slate-900 dark:text-white" role="heading" aria-level="2">
+              <h2 className="text-sm font-black uppercase tracking-widest text-slate-900 dark:text-white" role="heading" aria-level={2}>
                 Crear nuevo diseño
               </h2>
               <button

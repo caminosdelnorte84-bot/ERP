@@ -32,6 +32,7 @@ import {
   Pencil,
   Settings,
   BookOpen,
+  Globe,
   Receipt,
   type LucideIcon,
 } from 'lucide-react';
@@ -370,6 +371,7 @@ export const Sidebar = memo(() => {
           <div className="pt-3 mt-3 border-t border-slate-800">
             <p className="text-[9px] font-bold text-slate-600 uppercase tracking-[0.3em] mb-3 ml-3" aria-hidden="true">Info</p>
             <SidebarItem path="/info" label="Repositorio de Info" icon={BookOpen} highlight="sky" />
+            <SidebarItem path="/web-redes" label="Web y Redes" icon={Globe} highlight="orange" />
           </div>
 
           <div className="pt-3 mt-3 border-t border-slate-800">
