@@ -13,3 +13,6 @@
 | # | Cliente | Producto | Fecha entrega | Observaciones |
 |---|---|---|---|---|
 | | | | | |
+
+## 📋 Roadmap
+- **Pendiente:** Diseño no vinculado a producción en impresión 3D - Es necesario establecer el flujo de trabajo que conecte los diseños con las piezas a producir en impresión 3D, integrando el módulo de piezas con los trabajos de impresión existentes.
