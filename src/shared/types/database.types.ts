@@ -1623,6 +1623,45 @@ export type Database = {
           },
         ]
       }
+      print_pieces: {
+        Row: {
+          id: string
+          print_job_3d_id: string
+          piece_name: string
+          piece_quantity: number
+          piece_unit?: string | null
+          company_id: string | null
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          print_job_3d_id: string
+          piece_name: string
+          piece_quantity: number
+          piece_unit?: string | null
+          company_id: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          print_job_3d_id?: string
+          piece_name?: string
+          piece_quantity?: number
+          piece_unit?: string | null
+          company_id?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "print_pieces_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       product_recipes: {
         Row: {
           created_at: string | null
