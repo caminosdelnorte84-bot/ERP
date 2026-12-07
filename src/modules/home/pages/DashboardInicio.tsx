@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useCompanyModuleStore } from '../../../store/useCompanyModuleStore';
 import { Breadcrumbs } from '../../../shared/components/ui/Breadcrumbs';
 import { ErrorBoundary } from '../../../shared/components/ui/ErrorBoundary';
 import { RaicesLogo } from '../../../shared/components/ui/RaicesLogo';
@@ -33,6 +34,7 @@ interface QuickAccessItem {
   path: string;
   icon: LucideIcon;
   color: string;
+  module?: string;
 }
 
 interface QuickAccessGroup {
@@ -45,7 +47,7 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
     label: 'Operación',
     items: [
       { name: 'Punto de Venta', path: '/ventas', icon: ShoppingCart, color: 'from-emerald-500 to-emerald-600' },
-      { name: 'Pedidos', path: '/pedidos', icon: Route, color: 'from-indigo-500 to-indigo-600' },
+      { name: 'Pedidos', path: '/pedidos', icon: Route, color: 'from-indigo-500 to-indigo-600', module: 'orders' },
       { name: 'Remitos', path: '/remitos', icon: Truck, color: 'from-amber-500 to-amber-600' },
       { name: 'A Fabricar', path: '/produccion', icon: Scissors, color: 'from-rose-500 to-rose-600' },
     ],
@@ -53,29 +55,29 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
   {
     label: 'Impresión 3D',
     items: [
-      { name: 'Repositorio 3D', path: '/impresiones-3d', icon: Boxes, color: 'from-indigo-500 to-indigo-600' },
-      { name: 'Filamentos', path: '/filamentos', icon: Rainbow, color: 'from-orange-500 to-orange-600' },
-      { name: 'Producción 3D', path: '/produccion-3d', icon: Factory, color: 'from-rose-500 to-rose-600' },
-      { name: 'Calc. 3D', path: '/calculadora-3d', icon: Printer, color: 'from-indigo-500 to-indigo-600' },
+      { name: 'Repositorio 3D', path: '/impresiones-3d', icon: Boxes, color: 'from-indigo-500 to-indigo-600', module: 'printjobs' },
+      { name: 'Filamentos', path: '/filamentos', icon: Rainbow, color: 'from-orange-500 to-orange-600', module: 'printjobs' },
+      { name: 'Producción 3D', path: '/produccion-3d', icon: Factory, color: 'from-rose-500 to-rose-600', module: 'printjobs' },
+      { name: 'Calc. 3D', path: '/calculadora-3d', icon: Printer, color: 'from-indigo-500 to-indigo-600', module: 'printjobs' },
     ],
   },
   {
     label: 'Textil y Sublimación',
     items: [
-      { name: 'Repos. Subli', path: '/sublimacion', icon: Palette, color: 'from-fuchsia-500 to-fuchsia-600' },
-      { name: 'Blanks', path: '/blanks', icon: PackageOpen, color: 'from-fuchsia-500 to-fuchsia-600' },
-      { name: 'Calc. Subli', path: '/calculadora-sublimacion', icon: Shirt, color: 'from-fuchsia-500 to-fuchsia-600' },
-      { name: 'Prod. Subli', path: '/produccion-sublimacion', icon: Factory, color: 'from-fuchsia-500 to-fuchsia-600' },
-      { name: 'Mockups', path: '/mockups', icon: Frame, color: 'from-sky-500 to-sky-600' },
+      { name: 'Repos. Subli', path: '/sublimacion', icon: Palette, color: 'from-fuchsia-500 to-fuchsia-600', module: 'sublimation' },
+      { name: 'Blanks', path: '/blanks', icon: PackageOpen, color: 'from-fuchsia-500 to-fuchsia-600', module: 'sublimation' },
+      { name: 'Calc. Subli', path: '/calculadora-sublimacion', icon: Shirt, color: 'from-fuchsia-500 to-fuchsia-600', module: 'sublimation' },
+      { name: 'Prod. Subli', path: '/produccion-sublimacion', icon: Factory, color: 'from-fuchsia-500 to-fuchsia-600', module: 'sublimation' },
+      { name: 'Mockups', path: '/mockups', icon: Frame, color: 'from-sky-500 to-sky-600', module: 'mockups' },
     ],
   },
   {
     label: 'Stock y Finanzas',
     items: [
-      { name: 'Inventario', path: '/inventario', icon: Package, color: 'from-blue-500 to-blue-600' },
-      { name: 'Tesorería', path: '/tesoreria', icon: CircleDollarSign, color: 'from-cyan-500 to-cyan-600' },
-      { name: 'Finanzas', path: '/finanzas', icon: BarChart3, color: 'from-slate-500 to-slate-600' },
-      { name: 'Cotizar', path: '/cotizador', icon: FileText, color: 'from-violet-500 to-violet-600' },
+      { name: 'Inventario', path: '/inventario', icon: Package, color: 'from-blue-500 to-blue-600', module: 'inventory' },
+      { name: 'Tesorería', path: '/tesoreria', icon: CircleDollarSign, color: 'from-cyan-500 to-cyan-600', module: 'finance' },
+      { name: 'Finanzas', path: '/finanzas', icon: BarChart3, color: 'from-slate-500 to-slate-600', module: 'finance' },
+      { name: 'Cotizar', path: '/cotizador', icon: FileText, color: 'from-violet-500 to-violet-600', module: 'quotes' },
     ],
   },
 ];
@@ -83,6 +85,7 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
 const DashboardContent = memo(() => {
   const activeCompanyId = useTenantStore((state) => state.activeCompanyId);
   const user = useAuthStore((state) => state.user);
+  const isEnabled = useCompanyModuleStore((state) => state.isEnabled);
 
   const [prod3dActivos, setProd3dActivos] = useState(0);
   const [prodSubliActivos, setProdSubliActivos] = useState(0);
@@ -181,43 +184,50 @@ const DashboardContent = memo(() => {
         </h2>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <Link
-          to="/produccion-3d"
-          className="group relative overflow-hidden rounded-[2rem] bg-linear-to-br from-rose-500 to-rose-600 p-6 shadow-lg shadow-rose-500/30 transition-transform hover:scale-[1.01]"
-        >
-          <div className="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-              <Factory className="w-5 h-5 text-white" />
+        {isEnabled('printjobs') && (
+          <Link
+            to="/produccion-3d"
+            className="group relative overflow-hidden rounded-[2rem] bg-linear-to-br from-rose-500 to-rose-600 p-6 shadow-lg shadow-rose-500/30 transition-transform hover:scale-[1.01]"
+          >
+            <div className="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                <Factory className="w-5 h-5 text-white" />
+              </div>
+              <span className="text-[10px] font-black text-white/80 uppercase tracking-widest">Impresión 3D</span>
             </div>
-            <span className="text-[10px] font-black text-white/80 uppercase tracking-widest">Impresión 3D</span>
-          </div>
-          <p className="text-3xl font-black text-white tabular-nums">{isLoadingCounts ? '—' : prod3dActivos}</p>
-          <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest mt-1">Trabajos en curso</p>
-        </Link>
+            <p className="text-3xl font-black text-white tabular-nums">{isLoadingCounts ? '—' : prod3dActivos}</p>
+            <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest mt-1">Trabajos en curso</p>
+          </Link>
+        )}
 
-        <Link
-          to="/produccion-sublimacion"
-          className="group relative overflow-hidden rounded-4xl bg-linear-to-br from-fuchsia-500 to-fuchsia-600 p-6 shadow-lg shadow-fuchsia-500/30 transition-transform hover:scale-[1.01]"
-        >
-          <div className="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-              <Shirt className="w-5 h-5 text-white" />
+        {isEnabled('sublimation') && (
+          <Link
+            to="/produccion-sublimacion"
+            className="group relative overflow-hidden rounded-4xl bg-linear-to-br from-fuchsia-500 to-fuchsia-600 p-6 shadow-lg shadow-fuchsia-500/30 transition-transform hover:scale-[1.01]"
+          >
+            <div className="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                <Shirt className="w-5 h-5 text-white" />
+              </div>
+              <span className="text-[10px] font-black text-white/80 uppercase tracking-widest">Sublimación</span>
             </div>
-            <span className="text-[10px] font-black text-white/80 uppercase tracking-widest">Sublimación</span>
-          </div>
-          <p className="text-3xl font-black text-white tabular-nums">{isLoadingCounts ? '—' : prodSubliActivos}</p>
-          <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest mt-1">Trabajos en curso</p>
-        </Link>
+            <p className="text-3xl font-black text-white tabular-nums">{isLoadingCounts ? '—' : prodSubliActivos}</p>
+            <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest mt-1">Trabajos en curso</p>
+          </Link>
+        )}
 
         <div className="relative overflow-hidden rounded-4xl bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 p-6 shadow-sm flex flex-col justify-center">
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Producción total activa</p>
           <p className="text-3xl font-black text-slate-900 dark:text-white tabular-nums">
-            {isLoadingCounts ? '—' : prod3dActivos + prodSubliActivos}
+            {isLoadingCounts ? '—' : (isEnabled('printjobs') ? prod3dActivos : 0) + (isEnabled('sublimation') ? prodSubliActivos : 0)}
           </p>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
-            {prod3dActivos} 3D · {prodSubliActivos} Subli
+            {[
+              isEnabled('printjobs') ? `${prod3dActivos} 3D` : null,
+              isEnabled('sublimation') ? `${prodSubliActivos} Subli` : null,
+            ].filter(Boolean).join(' · ')}
           </p>
         </div>
       </div>
@@ -231,15 +241,18 @@ const DashboardContent = memo(() => {
           </h2>
         </div>
         <div className="space-y-6">
-          {QUICK_ACCESS.map((group) => (
+          {QUICK_ACCESS.map((group) => {
+            const visibleItems = group.items.filter((m) => !m.module || isEnabled(m.module));
+            if (visibleItems.length === 0) return null;
+            return (
             <div key={group.label}>
               <p className="flex items-center gap-2 text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3">
                 <span className="w-1 h-3 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
                 {group.label}
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                {group.items.map((m) => {
-                  const count = prodCounts[m.path];
+                {visibleItems.map((m) => {
+                  const count = m.module ? prodCounts[m.path] : undefined;
                   return (
                     <Link
                       key={m.path}
@@ -274,7 +287,8 @@ const DashboardContent = memo(() => {
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

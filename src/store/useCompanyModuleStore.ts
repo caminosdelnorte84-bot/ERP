@@ -9,7 +9,7 @@ export interface CompanyModuleState {
   reset: () => void;
 }
 
-const ALL_MODULES = ['orders','quotes','catalog','sublimation','printjobs','mockups','crm','inventory','finance'];
+const ALL_MODULES = ['orders','quotes','catalog','sublimation','printjobs','mockups','crm','inventory','finance','pieces'];
 
 export const useCompanyModuleStore = create<CompanyModuleState>((set, get) => ({
   enabledModules: ALL_MODULES,

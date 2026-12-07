@@ -1,12 +1,15 @@
 import { memo } from 'react';
 import { NavLink } from 'react-router-dom';
 import { NAV_ITEMS } from "./mobileNav.config";
+import { useCompanyModuleStore } from '../../../../store/useCompanyModuleStore';
 
 export const MobileNav = memo(() => {
+  const isEnabled = useCompanyModuleStore((state) => state.isEnabled);
+  const visibleItems = NAV_ITEMS.filter((item) => !item.module || isEnabled(item.module));
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t dark:border-slate-800 px-6 py-3 z-50 md:hidden shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
       <div className="flex justify-between items-center max-w-lg mx-auto">
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           if (!Icon) return null;
 

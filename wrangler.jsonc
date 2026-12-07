@@ -2,10 +2,6 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "eprservintegrales",
   "main": "src/worker.ts",
-  "format": "modules",
-  "build": {
-    "command": "npm run build"
-  },
   "compatibility_date": "2026-04-05",
   "observability": {
     "enabled": true

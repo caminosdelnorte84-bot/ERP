@@ -31,6 +31,7 @@ import { formatDate, hoursToTime, timeToHours } from '../../../shared/utils/form
 import { NewJobFromRepoModal } from '../components/NewJobFromRepoModal';
 import { DeliverJobModal } from '../components/DeliverJobModal';
 import { KitCard, KitProgressBadge } from '../kit';
+import { PrintPiecesForm } from '../components/PrintPiecesForm';
 import { useKitJobMap } from '../kit/useKitJobMap';
 import type { KitJob } from '../kit/types';
 
@@ -55,7 +56,7 @@ export const PrintJobsPage = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewJob, setShowNewJob] = useState(false);
   const [deliverTarget, setDeliverTarget] = useState<PrintJob3D | null>(null);
-
+  const [piecesTarget, setPiecesTarget] = useState<PrintJob3D | null>(null);
   // Datos de ejemplo para kits multi-pieza (solo capa UI)
   const kitMap = useKitJobMap();
 
@@ -473,6 +474,13 @@ export const PrintJobsPage = () => {
           onClose={() => setDeliverTarget(null)}
         />
       )}
-    </div>
-  );
-};
+      {piecesTarget && (
+        <PrintPiecesForm
+          printJobId={piecesTarget!.id}
+          visible={true}
+          onClose={() => setPiecesTarget(null)}
+          onSave={(pieces) => {
+            console.log('Piezas guardadas:', pieces.length);
+          }}
+        />
+      )}

@@ -239,6 +239,9 @@ export const Sidebar = memo(() => {
   const handleCompanySaved = useCallback((company: { id: string; name: string }) => {
     fetchCompanies();
     setActiveCompany(company.id);
+    // Recargar módulos: la suscripción al tenant solo dispara si el id CAMBIA;
+    // al editar la empresa actual hay que forzar la lectura de company_modules.
+    void useCompanyModuleStore.getState().loadForCompany(company.id);
     navigate('/');
   }, [fetchCompanies, setActiveCompany, navigate]);
 

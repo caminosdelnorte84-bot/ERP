@@ -135,7 +135,6 @@ const OrdersContent = memo(() => {
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [isRemitoOpen, setIsRemitoOpen] = useState(false);
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const labelRef = useRef<HTMLDivElement>(null);
 type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
   const [orderForLabel, setOrderForLabel] = useState<LabelOrder | null>(null);
