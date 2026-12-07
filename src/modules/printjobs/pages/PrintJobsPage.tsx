@@ -484,3 +484,6 @@ export const PrintJobsPage = () => {
           }}
         />
       )}
+    </div>
+  );
+}
