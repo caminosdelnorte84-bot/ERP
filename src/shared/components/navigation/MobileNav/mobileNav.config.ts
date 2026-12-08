@@ -17,6 +17,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Stock", href: "/inventario", icon: Package, module: "inventory" },
   { label: "Clientes", href: "/clientes", icon: Users, module: "crm" },
   { label: "Impresión 3D", href: "/impresiones-3d", icon: Boxes, module: "printjobs" },
+  { label: "Piezas", href: "/piezas", icon: Package, module: "pieces" },
   { label: "Sublimación", href: "/sublimacion", icon: Palette, module: "sublimation" },
   { label: "Servicios", href: "/servicios", icon: Wrench },
   { label: "Remitos", href: "/remitos", icon: Truck },

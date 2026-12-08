@@ -385,6 +385,15 @@ export const PrintJobsPage = () => {
                 </div>
 
                 <div className="flex gap-1.5 shrink-0 md:ml-2">
+                  {st !== 'fallido' && (
+                    <button
+                      onClick={() => setPiecesTarget(job)}
+                      title="Agregar piezas"
+                      className="p-2 bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 rounded-lg transition-colors"
+                    >
+                      <Box size={14} aria-hidden />
+                    </button>
+                  )}
                   {st === 'completado' && (
                     <button
                       onClick={() => setDeliverTarget(job)}

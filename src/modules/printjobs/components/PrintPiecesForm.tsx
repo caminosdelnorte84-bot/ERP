@@ -3,7 +3,8 @@ import { useToastStore } from '../../../store/useToastStore';
 import { supabase } from '../../../lib/supabase';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { useCompanyModuleStore } from '../../../store/useCompanyModuleStore';
-import { v4 as uuidv4 } from 'uuid';
+
+const newId = () => crypto.randomUUID();
 
 interface Piece {
   id: string;
@@ -21,7 +22,6 @@ interface PrintPiecesFormProps {
 
 export const PrintPiecesForm: React.FC<PrintPiecesFormProps> = ({
   printJobId,
-  visible,
   onClose,
   onSave,
 }) => {
@@ -37,7 +37,7 @@ export const PrintPiecesForm: React.FC<PrintPiecesFormProps> = ({
 
   useEffect(() => {
     if (pieces.length === 0) {
-      setPieces([{ id: uuidv4(), piece_name: '', piece_quantity: 1 }]);
+      setPieces([{ id: newId(), piece_name: '', piece_quantity: 1 }]);
     }
   }, [pieces.length]);
 
@@ -48,7 +48,7 @@ export const PrintPiecesForm: React.FC<PrintPiecesFormProps> = ({
     }
     setPieces((prev) => [
       ...prev,
-      { id: uuidv4(), piece_name: newPieceName, piece_quantity: newPieceQuantity, piece_unit: newPieceUnit || undefined },
+      { id: newId(), piece_name: newPieceName, piece_quantity: newPieceQuantity, piece_unit: newPieceUnit || undefined },
     ]);
     setNewPieceName('');
     setNewPieceQuantity(1);
@@ -65,8 +65,14 @@ export const PrintPiecesForm: React.FC<PrintPiecesFormProps> = ({
       toast('No hay compañía activa', { type: 'error' });
       return;
     }
-    if (!isEnabled('sublimation')) {
-      toast('El módulo de sublimación no está habilitado para esta compañía', { type: 'error' });
+    if (!isEnabled('pieces')) {
+      toast('El módulo de piezas no está habilitado para esta compañía', { type: 'error' });
+      return;
+    }
+
+    const validPieces = pieces.filter((p) => p.piece_name.trim());
+    if (validPieces.length === 0) {
+      toast('Ingresá al menos una pieza con nombre', { type: 'error' });
       return;
     }
 
@@ -76,22 +82,20 @@ export const PrintPiecesForm: React.FC<PrintPiecesFormProps> = ({
       const { error } = await supabase
         .from('print_pieces')
         .insert(
-          pieces
-            .filter((p) => p.piece_name.trim())
-            .map((p) => ({
-              id: p.id,
-              print_job_3d_id: printJobId,
-              piece_name: p.piece_name,
-              piece_quantity: p.piece_quantity,
-              piece_unit: p.piece_unit,
-              company_id: activeCompanyId,
-            }))
+          validPieces.map((p) => ({
+            id: p.id,
+            print_job_3d_id: printJobId,
+            piece_name: p.piece_name,
+            piece_quantity: p.piece_quantity,
+            piece_unit: p.piece_unit,
+            company_id: activeCompanyId,
+          }))
         );
 
       if (error) throw error;
 
-      toast(`${pieces.filter((p) => p.piece_name.trim()).length} piezas guardadas`, { type: 'success' });
-      onSave(pieces);
+      toast(`${validPieces.length} piezas guardadas`, { type: 'success' });
+      onSave(validPieces);
       onClose();
     } catch (err) {
       console.error('Error guardando piezas:', err);
@@ -187,7 +191,7 @@ export const PrintPiecesForm: React.FC<PrintPiecesFormProps> = ({
           <input
             type="number"
             value={newPieceQuantity}
-            onChange={(e) => setNewPieceQuantity(Math.max(1, Number(e.targetValue)))}
+            onChange={(e) => setNewPieceQuantity(Math.max(1, Number(e.target.value)))}
             className="bg-slate-800 border border-slate-600 text-white rounded-xl py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-20 text-center"
             min="1"
           />

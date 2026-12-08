@@ -60,6 +60,7 @@ const getModuleForPath = (path: string) => {
   if (path === '/inbox' || path === '/clientes' || path === '/cuentas-corrientes') return 'crm';
   if (path === '/inventario' || path === '/insumos' || path === '/proveedores') return 'inventory';
   if (path === '/tesoreria' || path === '/finanzas' || path === '/rentabilidad' || path === '/calculadora') return 'finance';
+  if (path === '/piezas') return 'pieces';
   return null;
 };
 
@@ -98,6 +99,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { path: '/filamentos', label: 'Filamentos', icon: Rainbow, highlight: 'orange' },
       { path: '/produccion-3d', label: 'Producción 3D', icon: Factory, highlight: 'rose' },
       { path: '/calculadora-3d', label: 'Calc. Impresión 3D', icon: Printer, highlight: 'indigo' },
+      { path: '/piezas', label: 'Piezas', icon: Package, highlight: 'indigo' },
     ],
   },
   {

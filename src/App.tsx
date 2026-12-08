@@ -106,6 +106,7 @@ export default function App() {
             <Route path="calculadora-3d" element={<Print3DCalculator />} />
             <Route path="calculadora-sublimacion" element={<SublimationCalculator />} />
             <Route path="produccion-3d" element={<PrintJobsPage />} />
+            <Route path="piezas" element={<PrintJobsPage />} />
             <Route path="produccion-sublimacion" element={<SublimationJobsPage />} />
             <Route path="impresiones-3d" element={<PrintRepository />} />
             <Route path="sublimacion" element={<SublimationRepository />} />
