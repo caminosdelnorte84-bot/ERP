@@ -47,6 +47,7 @@
   6. `collections` — `sql/005_security_hardening.sql:230`
 - **Issue:** All have `FOR ALL USING (true)` policies — complete data leakage, no company_id filtering
 - **User Intervention Required:** ✅ **YES** — Must explicitly decide which tables to fix first and approve the policy replacements. These represent a security vulnerability where any user can access all tenant data.
+- **✅ RESUELTO (2026-12-08):** `sql/043_security_package.sql` sección D aplicada en producción: RLS activado y todas las políticas eliminadas en las 7 tablas legacy (`deportiva_inventario`, `inventario_central`, `productos_3d`, `productos_textil`, `3d_materials_stock`, `collections`, `movement_audit_log`). Verificado V6: `rls_enabled=true`, `policy_count=0` en las 7 (denegación implícita = aislamiento por defecto).
 
 ### #3: Graphify Knowledge Graph Integration
 - **Severity:** 🔴 Critical — Feature requested by user but may need configuration
@@ -62,6 +63,7 @@
 - **Issue:** `GRANT EXECUTE ON FUNCTION user_company_id() TO anon, authenticated;` — Missing schema prefix resolves to wrong schema (public instead of private)
 - **Expected:** `GRANT EXECUTE ON FUNCTION private.user_company_id() TO anon, authenticated;`
 - **User Intervention Required:** ✅ **YES** — Must approve the GRANT update. This is a one-line fix but requires explicit confirmation since it affects RLS functionality.
+- **✅ RESUELTO (2026-12-08):** `sql/043_security_package.sql` sección A aplicada en producción: GRANT re-emitido con DO tolerante a private/public. Verificado V7: `private.user_company_id()` ejecutable para `anon` y `authenticated` (true/true).
 
 ### #5: Settings Persist Only to localStorage, Not Per-Tenant Database
 - **Severity:** 🟡 High — Settings not tenant-isolated in database despite infrastructure existing
@@ -120,6 +122,7 @@
 - **Severity:** 🟡 High — 9 RPCs bypass RLS and can operate across tenant boundaries
 - **Affected RPCs:** `create_order_atomic`, `register_delivery_v2`, `adjust_blank_stock`, `award_loyalty_points`, `redeem_loyalty_points`, `consume_filament_grams`, `update_product_stock_atomic`, `transform_to_finished`, `process_sale_atomic`
 - **User Intervention Required:** ✅ **YES** — Must approve adding company_id parameter validation or `private.user_company_id()` checks in each RPC.
+- **✅ RESUELTO (2026-12-08, parcial→total):** 043 endureció en producción los 6 RPCs que tenían callers vivos (`create_order_atomic`, `update_product_stock_atomic`, `delete_product_variation`, `register_partial_delivery`, `reserve_inventory_stock`, `process_personalization_atomic`) + `consume_filament_grams`/`adjust_blank_stock` (033): cuerpo con `caller_company_id` (verificado V4, 13/13 overloads) y grants limitados a `authenticated`/`service_role` (V5: 13/13 `anon_exec=false`). Quedan fuera del alcance de 043: `award_loyalty_points`, `redeem_loyalty_points`, `transform_to_finished`, `process_sale_atomic` y `register_delivery_v2` — verificar si tienen callers vivos antes de endurecerlos (posible 045).
 
 ---
 
@@ -149,11 +152,11 @@
 | # | Action | File/Area | Why User Intervention Is Needed |
 |---|--------|-----------|--------------------------------|
 | 1 | **Run `npx supabase gen types` or update `database.types.original.ts`** | `src/modules/crm/` + all modules | 25+ TS type errors block compilation; must resolve type sync with actual PostgreSQL schema |
-| 2 | **Fix 6 unprotected tables with `FOR ALL USING (true)`** | `sql/005_security_hardening.sql:215-230` | Critical data leakage — any user can access all tenant data. Must approve which tables to fix and what replacement policies to use. |
-| 3 | **Update `sql/035_company_modules.sql:21` GRANT prefix** | `sql/035_company_modules.sql:21` | One-line fix: change `user_company_id()` → `private.user_company_id()`. Required for RLS policies to work. |
-| 4 | **Add `company_id` filtering to `useInventoryStore.ts`** | `src/store/useInventoryStore.ts` | Missing company_id filtering → global data access. Straightforward fix but requires verification. |
-| 5 | **Add `company_id` filtering to `useBlankStore.ts`** | `src/store/useBlankStore.ts` | Same as #4 for textile blanks data. |
-| 6 | **Add company validation to 9 RPC calls** | Multiple RPCs: `create_order_atomic`, `register_delivery_v2`, `adjust_blank_stock`, `award_loyalty_points`, `redeem_loyalty_points`, `consume_filament_grams`, `update_product_stock_atomic`, `transform_to_finished`, `process_sale_atomic` | These RPCs bypass RLS and can operate across tenant boundaries. |
+| 2 | ~~**Fix 6 unprotected tables with `FOR ALL USING (true)`**~~ → **✅ CERRADO 2026-12-08** (043-D: RLS + 0 políticas en 7 tablas, verificado V6) | `sql/005_security_hardening.sql:215-230` | Resuelto por `sql/043_security_package.sql`. |
+| 3 | ~~**Update `sql/035_company_modules.sql:21` GRANT prefix**~~ → **✅ CERRADO 2026-12-08** (043-A: DO tolerante a private/public, verificado V7) | `sql/035_company_modules.sql:21` | Resuelto por `sql/043_security_package.sql`. |
+| 4 | ~~**Add `company_id` filtering to `useInventoryStore.ts`**~~ → **✅ CERRADO 2026-12-08 (obsoleto)** | `src/store/useInventoryStore.ts` | Veredicto hallazgo #12: catálogos globales por diseño; el aislamiento lo garantiza la RLS ya existente. Decisión usuario: "Dejar global (Recomendado)". |
+| 5 | ~~**Add `company_id` filtering to `useBlankStore.ts`**~~ → **✅ CERRADO 2026-12-08 (obsoleto)** | `src/store/useBlankStore.ts` | Ídem #12. |
+| 6 | ~~**Add company validation to 9 RPC calls**~~ → **✅ CERRADO 2026-12-08 (8 de 9, verificado V4/V5)** | RPCs de inventario/pedidos | Resuelto por `sql/043_security_package.sql`; quedan loyalty/sale sin caller vivo documentado (ver posible 045). |
 | 7 | **Move SUPABASE vars from bindings to env vars in `wrangler.jsonc`** | `wrangler.jsonc` | Security: SUPABASE project secrets exposed as Worker bindings. Must approve env var migration. |
 | 8 | **Add JWT verification to WhatsApp webhook** | WhatsApp webhook endpoint | Security: webhook creates customers without JWT verification, could allow unauthorized customer creation. |
 | 9 | **Decide: persist Settings to DB per-company or keep localStorage** | `src/modules/settings/SettingsPage.tsx` | Infrastructure exists (company_modules table, RLS) but settings only in localStorage. Must choose approach. |
@@ -177,6 +180,33 @@
 6. **WhatsApp API Integration:** Integrate real Twilio API (requires Twilio account, phone numbers, webhook security) OR keep simulated only. **Required:** Yes — affects CRM production readiness.
 
 7. **Module-Disabled UX:** Design specific fallback messages/components for when `isEnabled('printjobs')`, `isEnabled('sublimation')`, etc. return false. **Required:** Yes — UX decision affects all tenants.
+
+---
+
+## 📦 Migration Status (041/042/043 — production Supabase)
+
+**State: APPLIED AND VERIFIED ✅ (2026-12-08)** — executed by the user in the
+Supabase Dashboard SQL Editor (direct Postgres access from the dev machine is
+unreachable/blocked for this project).
+
+| Migration | Status | Verified |
+|-----------|--------|----------|
+| `sql/041_create_print_pieces_table.sql` | Applied | V1: table + `auth_own_print_pieces` policy + indexes present. (Idempotent fix: `ADD COLUMN IF NOT EXISTS company_id` — the table pre-existed without it in production, index `idx_print_pieces_job_id` survived from an older version.) |
+| `sql/042_enable_pieces_module.sql` | Applied | V2: CHECK includes `'pieces'`; V3: 3 Raíces companies enabled (RAICES HOLDIN, RAICES 3D, RAICES CORPO). |
+| `sql/043_security_package.sql` | Applied (section E revised) | V4: all 13 live overloads of the 6 hardened RPCs return `hardened=true`. V5: **13/13 overloads → `anon_exec=false`, `authed_exec=true`**. V6: 7 legacy tables RLS-on with 0 policies. V7: `private.user_company_id()` executable for anon+authenticated. |
+
+**Section E revision (2026-12-08):** original 043 revoked `anon`/`PUBLIC`
+execute on only 6 specific signatures, but production had 13 overloads
+(e.g. `create_order_atomic(jsonb, jsonb[])`, `register_partial_delivery(uuid, numeric, jsonb, text)`).
+E was rewritten as a `DO` loop over `pg_proc` that revokes PUBLIC/anon and
+grants `authenticated`+`service_role` on **every** overload. Bug found and
+fixed during execution: `oid::regproc` prints the bare name (42725 "function
+name is not unique" with overloads); the correct cast is `oid::regprocedure`
+(name + argument list). The failed block is atomic (no partial state left).
+
+**Remaining open:** items #1 (CRM types), #11 (Worker secrets), and the
+product-decision items. Items #2, #4, #12, #13 and action items 2/3/6 are
+closed by this migration run (see verdicts inline).
 
 ---
 

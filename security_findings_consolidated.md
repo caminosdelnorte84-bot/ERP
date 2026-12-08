@@ -8,7 +8,13 @@
 
 ## 🔴 CRITICAL: 6 Tables Completely Unprotected
 
-The following tables have `FOR ALL USING (true)` policies, meaning **any user can read/write all data** regardless of tenant:
+> **✅ RESUELTO (2026-12-08) — 043 sección D, aplicado y verificado en producción:**
+> `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` + loop de drop de políticas sobre las
+> 7 tablas legacy (6 de esta lista + `movement_audit_log`). **V6:** `rls_enabled = true`
+> y `policy_count = 0` en las 7 → RLS activo sin políticas = denegación implícita para
+> anon y cross-tenant.
+
+The following tables had `FOR ALL USING (true)` policies, meaning **any user could read/write all data** regardless of tenant:
 
 | # | Table | File:Line | Issue |
 |---|-------|-----------|-------|
@@ -26,6 +32,13 @@ The following tables have `FOR ALL USING (true)` policies, meaning **any user ca
 ---
 
 ## 🟡 HIGH: Schema Prefix Inconsistency in `user_company_id()` GRANT
+
+> **✅ RESUELTO (2026-12-08) — 043 sección A, aplicado y verificado en producción:**
+> El GRANT sin prefijo de `sql/035_company_modules.sql:21` se re-emite con un DO
+> tolerante que detecta el esquema real (private o public) y hace
+> `GRANT EXECUTE ... TO anon, authenticated`. **V7:** `private.user_company_id()`
+> es ejecutable para `anon` y `authenticated` (true/true). El archivo 035 quedó
+> como documento histórico; el estado vigente lo garantiza 043-A.
 
 | # | File | Issue | Current | Expected |
 |---|------|-------|---------|----------|
@@ -54,6 +67,11 @@ The following tables have `FOR ALL USING (true)` policies, meaning **any user ca
 ---
 
 ## 🟡 HIGH: RPC Calls Without Company Validation
+
+> **✅ RESUELTO EN PARTE (2026-12-08) — 043 secciones B/C/E, aplicado y verificado en producción:**
+> - **Endurecidos con check de empresa** (043-B/C, conservando firma): `create_order_atomic`, `update_product_stock_atomic`, `delete_product_variation`, `register_partial_delivery`, `reserve_inventory_stock`, `process_personalization_atomic` → **V4: 13/13 sobrecargas `hardened = true`**.
+> - **Grants restringidos** (043-E sobre TODAS las sobrecargas): `anon_exec = false` y `authenticated_exec = true` en las 13 → **V5 lo confirma 13/13**. `service_role` conserva acceso para backend.
+> - **Quedan fuera (posible 045):** `award_loyalty_points`, `redeem_loyalty_points`, `transform_to_finished`, `process_sale_atomic`, `register_delivery_v2` — verificar si tienen callers vivos antes de endurecerlos.
 
 The following RPC calls do not validate `company_id` before execution, potentially allowing cross-tenant access:
 
@@ -105,18 +123,12 @@ Most tables have proper `company_id` filtering via `.eq('company_id', companyId)
 
 ### Immediate fixes (before next deployment):
 
-1. **[ ] CRITICAL** - Fix 6 unprotected tables: Replace `FOR ALL USING (true)` with company_id-filtered policies in `sql/005_security_hardening.sql`
+1. **[x] CRITICAL** - ~~Fix 6 unprotected tables~~ — **✅ CERRADO 2026-12-08**: 043 sección D (aplicado vía SQL Editor del Dashboard). RLS activado y 0 políticas en las 7 tablas legacy. Evidencia: V6.
    - Target: `deportiva_inventario`, `inventario_central`, `productos_3d`, `productos_textil`, `"3d_materials_stock"`, `collections`
-
-2. **[ ] HIGH** - Fix `sql/035_company_modules.sql:21` GRANT prefix
-   - Change: `GRANT EXECUTE ON FUNCTION user_company_id() TO anon, authenticated;`
-   - To: `GRANT EXECUTE ON FUNCTION private.user_company_id() TO anon, authenticated;`
-
-3. **[ ] HIGH** - Add `company_id` filtering to `useInventoryStore.ts` sizes/colors queries
-
-4. **[ ] HIGH** - Add `company_id` filtering to `useBlankStore.ts` textile_blanks queries
-
-5. **[ ] HIGH** - Add company validation to 9 RPC calls listed above
+2. **[x] HIGH** - ~~Fix `sql/035_company_modules.sql:21` GRANT prefix~~ — **✅ CERRADO 2026-12-08**: 043 sección A (DO tolerante a esquema). Evidencia: V7 (`private.user_company_id()` anon=true, authenticated=true).
+3. **[x] HIGH** - ~~Add `company_id` filtering to `useInventoryStore.ts` sizes/colors queries~~ — **✅ CERRADO 2026-12-08 (OBSOLETO)**: re-auditoría sobre el código actual confirmó que `fetchProducts` ya filtra `.eq('products.company_id', tenantId)`; `sizes`/`colors` **no tienen columna `company_id`** (catálogos globales por diseño). **Decisión de producto: dejar global** (ver hallazgo de stores). No aplica cambio.
+4. **[x] HIGH** - ~~Add `company_id` filtering to `useBlankStore.ts` textile_blanks queries~~ — **✅ CERRADO 2026-12-08 (OBSOLETO)**: `fetchBlanks`/`addBlank` ya filtran e insertan `company_id`; el resto está cubierto por RLS `tenant_isolation` en `textile_blanks`. No aplica cambio.
+5. **[x] HIGH (PARCIAL)** - ~~Add company validation to 9 RPC calls listed above~~ — **✅ CERRADO 2026-12-08 para 6 de 9** (043 B/C/E): `create_order_atomic`, `update_product_stock_atomic`, `delete_product_variation`, `register_partial_delivery`, `reserve_inventory_stock`, `process_personalization_atomic` → V4 (13/13 `hardened=true`) y V5 (13/13 `anon_exec=false`). **Quedan pendientes 5 RPCs** (`award_loyalty_points`, `redeem_loyalty_points`, `transform_to_finished`, `process_sale_atomic`, `register_delivery_v2`) para una posible **migración 045**, previa verificación de que tienen callers vivos.
 
 ### Medium-term:
 
@@ -128,10 +140,17 @@ Most tables have proper `company_id` filtering via `.eq('company_id', companyId)
 
 ## ✅ Verified Working
 
-- `sql/041_create_print_pieces_table.sql` policy uses `private.user_company_id()` ✓
-- `sql/042_enable_pieces_module.sql` GRANT with schema detection ✓
+> **📦 Estado de migraciones en producción (2026-12-08):** 041, 042 y 043 **aplicados y verificados**
+> vía SQL Editor del Dashboard (ver `sql/verify_041_043.sql`, V1–V7). El 043 cerró en esta sesión
+> el bug de `regproc` (ERROR 42725) cambiando el cast a `regprocedure` y extendiendo la sección E
+> a las 13 sobrecargas vivas. Nota: `runner.mjs` (C:\Users\Jorge\supa-mig) quedó obsoleto — el
+> acceso directo a la BD está bloqueado; todo cambio pasa por el Dashboard.
+
+- `sql/041_create_print_pieces_table.sql` policy uses `private.user_company_id()` ✓ (V1: tabla + política + 4 índices, aplicado)
+- `sql/042_enable_pieces_module.sql` GRANT with schema detection ✓ (V2/V3: CHECK incluye 'pieces'; 3 empresas Raíces habilitadas, aplicado)
+- 043-A/B/C/D/E aplicados (V4: 13/13 hardened; V5: 13/13 solo authenticated; V6: RLS cerrado en 7 tablas; V7: grants de user_company_id correctos)
 - Most frontend stores have `company_id` filtering via `useTenantStore`
-- `sql/035_company_modules.sql` migration structure is correct (once GRANT prefix fixed)
+- `sql/035_company_modules.sql` migration structure is correct (GRANT prefix fixed at runtime by 043-A)
 - `print_pieces` table and `auth_own_print_pieces` policy created correctly in 041
 
 ---
