@@ -368,10 +368,13 @@ BEGIN
                         'reserve_inventory_stock', 'process_personalization_atomic',
                         'consume_filament_grams', 'adjust_blank_stock')
   LOOP
-    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', r.oid::regproc);
-    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM anon', r.oid::regproc);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', r.oid::regproc);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', r.oid::regproc);
+    -- regprocedure (NO regproc): imprime nombre + argumentos, necesario
+    -- porque hay sobrecargas (p.ej. create_order_atomic(jsonb) y
+    -- create_order_atomic(jsonb, jsonb[])).
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', r.oid::regprocedure);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM anon', r.oid::regprocedure);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', r.oid::regprocedure);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', r.oid::regprocedure);
   END LOOP;
 END
 $$;
