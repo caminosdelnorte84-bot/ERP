@@ -13,7 +13,9 @@ SELECT to_regclass('public.print_pieces') IS NOT NULL AS table_exists,
 -- ESPERADO: table_exists = true, policies incluye 'auth_own_print_pieces'
 
 -- V2. Constraint de company_modules (042): debe incluir 'pieces'
-SELECT condef FROM pg_constraint WHERE conname = 'company_modules_module_code_check';
+SELECT pg_get_constraintdef(oid) AS constraint_def
+FROM pg_constraint
+WHERE conname = 'company_modules_module_code_check';
 -- ESPERADO: CHECK (module_code IN (... 'inventory', 'finance', 'pieces'))
 
 -- V3. Módulo pieces habilitado para el tenant Raíces (042)
@@ -23,7 +25,8 @@ WHERE m.module_code = 'pieces';
 -- ESPERADO: 1 fila por cada empresa Raíces (si ya existía, igual 1 fila)
 
 -- V4. Funciones endurecidas (043-B/C): el cuerpo debe validar empresa
-SELECT p.proname,
+--      (se muestra la firma para confirmar que es la sobrecarga correcta)
+SELECT p.proname || '(' || pg_get_function_arguments(p.oid) || ')' AS signature,
        (pg_get_functiondef(p.oid) ILIKE '%caller_company_id%'
         OR pg_get_functiondef(p.oid) ILIKE '%Access denied%') AS hardened
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -31,10 +34,14 @@ WHERE n.nspname = 'public'
   AND p.proname IN ('create_order_atomic','update_product_stock_atomic',
                    'delete_product_variation','register_partial_delivery',
                    'reserve_inventory_stock','process_personalization_atomic');
--- ESPERADO: hardened = true en las 6 (create_order_atomic con firma jsonb)
+-- ESPERADO: hardened = true; firmas: create_order_atomic(jsonb),
+--          update_product_stock_atomic(uuid, numeric, uuid),
+--          delete_product_variation(uuid, uuid), register_partial_delivery(uuid, jsonb),
+--          reserve_inventory_stock(uuid, numeric), process_personalization_atomic(uuid, numeric)
 
--- V5. Grants: RPCs solo para authenticated (sin anon)
-SELECT p.proname,
+-- V5. Grants: RPCs solo para authenticated (sin anon ni PUBLIC)
+--      (firma incluida para identificar cada sobrecarga)
+SELECT p.proname || '(' || pg_get_function_arguments(p.oid) || ')' AS signature,
        has_function_privilege('anon', p.oid, 'EXECUTE')          AS anon_exec,
        has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authed_exec
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -42,9 +49,10 @@ WHERE n.nspname = 'public'
   AND p.proname IN ('create_order_atomic','update_product_stock_atomic',
                    'delete_product_variation','register_partial_delivery',
                    'reserve_inventory_stock','process_personalization_atomic',
-                   'consume_filament_grams','adjust_blank_stock');
--- ESPERADO: authed_exec = true en todas; anon_exec = false en las 6 de 043
---           y en consume_filament_grams / adjust_blank_stock
+                   'consume_filament_grams','adjust_blank_stock')
+ORDER BY p.proname, pg_get_function_arguments(p.oid);
+-- ESPERADO: authed_exec = true en TODAS las sobrecargas;
+--           anon_exec = false en TODAS
 
 -- V6. RLS cerrado en las 7 tablas legacy (043-D): 0 políticas, RLS activo
 SELECT t.tablename,

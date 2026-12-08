@@ -348,26 +348,32 @@ $$;
 -- E. Grants del paquete 043
 -- ============================================================================
 
--- E.1) RPCs endurecidas de 043: solo authenticated (sin anon).
-REVOKE EXECUTE ON FUNCTION public.create_order_atomic(jsonb) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.create_order_atomic(jsonb) TO authenticated;
-
-REVOKE EXECUTE ON FUNCTION public.update_product_stock_atomic(uuid, numeric, uuid) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.update_product_stock_atomic(uuid, numeric, uuid) TO authenticated;
-
-REVOKE EXECUTE ON FUNCTION public.delete_product_variation(uuid, uuid) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.delete_product_variation(uuid, uuid) TO authenticated;
-
-REVOKE EXECUTE ON FUNCTION public.register_partial_delivery(uuid, jsonb) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.register_partial_delivery(uuid, jsonb) TO authenticated;
-
-REVOKE EXECUTE ON FUNCTION public.reserve_inventory_stock(uuid, numeric) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.reserve_inventory_stock(uuid, numeric) TO authenticated;
-
-REVOKE EXECUTE ON FUNCTION public.process_personalization_atomic(uuid, numeric) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.process_personalization_atomic(uuid, numeric) TO authenticated;
-
--- E.2) Endurecimiento de 033: quita el grant anon (los cuerpos ya rechazan
--- a anon por el check de profiles; anon no tendria profiles.company_id).
-REVOKE EXECUTE ON FUNCTION public.consume_filament_grams(uuid, numeric) FROM anon;
-REVOKE EXECUTE ON FUNCTION public.adjust_blank_stock(uuid, numeric)      FROM anon;
+-- E. Grants del paquete 043.
+-- Se aplican a TODAS las sobrecargas de estas 8 funciones (loop sobre
+-- pg_proc), no solo a las firmas que 043 conocia originalmente: en
+-- produccion existen sobrecargas adicionales (p.ej.
+-- create_order_atomic(jsonb, jsonb[]) o
+-- register_partial_delivery(uuid, numeric, jsonb, text)) que habrian
+-- conservado el grant publico por defecto.
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT p.oid
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN ('create_order_atomic', 'update_product_stock_atomic',
+                        'delete_product_variation', 'register_partial_delivery',
+                        'reserve_inventory_stock', 'process_personalization_atomic',
+                        'consume_filament_grams', 'adjust_blank_stock')
+  LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', r.oid::regproc);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM anon', r.oid::regproc);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', r.oid::regproc);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', r.oid::regproc);
+  END LOOP;
+END
+$$;
+-- Nota: REVOKE es un no-op si el grant no existia (no genera error).
+-- service_role conserva acceso para llamadas de backend (Worker/CLI).
