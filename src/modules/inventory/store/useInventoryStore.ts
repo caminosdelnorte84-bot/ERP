@@ -227,6 +227,7 @@ export const useInventoryStore = create<InventoryStore>((set, get) => ({
         cost_price: data.cost_price ?? null,
         sku: data.sku ?? '',
         company_id: companyId,
+        minStock: 0,
       }])
       .select('id')
       .single();

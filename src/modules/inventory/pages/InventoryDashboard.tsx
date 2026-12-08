@@ -106,14 +106,13 @@ export const InventoryDashboard = memo(() => {
         sku: form.sku.trim() || undefined,
       });
       const stock = Number(form.initial_stock) || 0;
-      if (stock > 0 || form.size_id || form.color_id) {
-        await createVariant({
-          product_id: productId,
-          size_id: form.size_id || null,
-          color_id: form.color_id || null,
-          stock_quantity: stock,
-        });
-      }
+      // Always create initial variant so product appears in table (INNER JOIN product_variants)
+      await createVariant({
+        product_id: productId,
+        size_id: form.size_id || null,
+        color_id: form.color_id || null,
+        stock_quantity: stock,
+      });
       setShowNewProduct(false);
       setForm(EMPTY_FORM);
       Swal.fire({ title: 'Producto creado', icon: 'success', timer: 1500, showConfirmButton: false });

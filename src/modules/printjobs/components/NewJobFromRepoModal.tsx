@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Factory, X } from 'lucide-react';
 import { usePrintModelStore } from '../../printrepo/store/usePrintModelStore';
+import { usePrintModelFileStore } from '../../printrepo/store/usePrintModelFileStore';
 import { useFilamentStore } from '../../filaments/store/useFilamentStore';
 import { usePrintJobStore } from '../store/usePrintJobStore';
+import { usePrintPieceStore } from '../store/usePrintPieceStore';
 import { useToastStore } from '../../../store/useToastStore';
 import { hoursToTime, timeToHours } from '../../../shared/utils/format';
 
@@ -13,9 +15,11 @@ interface Props {
 export const NewJobFromRepoModal = ({ onClose }: Props) => {
   const toast = useToastStore((s) => s.toast);
   const { models, fetchModels } = usePrintModelStore();
+  const { files: modelFiles, fetchFiles } = usePrintModelFileStore();
   const filaments = useFilamentStore((s) => s.filaments);
   const fetchFilaments = useFilamentStore((s) => s.fetchFilaments);
   const addJob = usePrintJobStore((s) => s.addJob);
+  const addPiecesForJob = usePrintPieceStore((s) => s.addPiecesForJob);
 
   const [modelId, setModelId] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -29,6 +33,7 @@ export const NewJobFromRepoModal = ({ onClose }: Props) => {
   useEffect(() => {
     void fetchModels();
     void fetchFilaments();
+    void fetchFiles();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -55,7 +60,7 @@ export const NewJobFromRepoModal = ({ onClose }: Props) => {
     setSaving(true);
     try {
       const filament = filaments.find((f) => f.id === filamentId);
-      await addJob({
+      const job = await addJob({
         name: model.name,
         status: 'presupuestado',
         inputs: {
@@ -76,6 +81,22 @@ export const NewJobFromRepoModal = ({ onClose }: Props) => {
         est_price_total: price !== '' && isFinite(parseFloat(price)) ? parseFloat(price) : null,
         model_id: model.id,
       });
+
+      // Fetch model's G-code files and auto-create print_pieces
+      // Files are already fetched globally; filter by model_id client-side
+      const gcodeFiles = modelFiles.filter(
+        (f) => f.model_id === model.id && f.kind === 'gcode' && (f.printer_name === printerName || f.printer_name == null)
+      );
+
+      if (gcodeFiles.length > 0) {
+        const pieces = gcodeFiles.map((f) => ({
+          piece_name: f.file_name.replace(/\.gcode$/i, ''),
+          piece_quantity: Math.max(1, parseInt(quantity, 10) || 1),
+          piece_unit: 'unidad' as const,
+        }));
+        await addPiecesForJob(job.id, pieces);
+      }
+
       toast('Trabajo creado desde el repositorio', { type: 'success' });
       onClose();
     } catch (err) {

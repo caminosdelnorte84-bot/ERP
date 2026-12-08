@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { ScanSearch, ShieldAlert, ImageOff, Plus, Upload, X } from 'lucide-react';
 import { useSublimationStore } from '../../sublimation/store/useSublimationStore';
+import { usePrintModelStore } from '../../printrepo/store/usePrintModelStore';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { supabase } from '../../../lib/supabase';
 import {
@@ -14,6 +15,7 @@ import {
 export interface OrderDesignMeta {
   designId: string | null;
   productName: string | null;
+  modelId: string | null;
   verdict: PreflightVerdict | null;
   clientApproved: boolean;
 }
@@ -50,6 +52,7 @@ async function uploadDesignImage(
 
 export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
   const { designs, fetchDesigns, addDesign } = useSublimationStore();
+  const { models, fetchModels } = usePrintModelStore();
   const companyId = useTenantStore((s) => s.activeCompanyId);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -64,7 +67,8 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
 
   useEffect(() => {
     if (!designs || designs.length === 0) void fetchDesigns();
-  }, [designs, fetchDesigns]);
+    if (!models || models.length === 0) void fetchModels();
+  }, [designs, fetchDesigns, models, fetchModels]);
 
   // Focus trap and Escape key handling for modal
   useEffect(() => {
@@ -243,26 +247,41 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <select
-            value={value.designId || ''}
-            onChange={(e) => handleDesignChange(e.target.value)}
-            className={INPUT_CLASS}
-          >
-            <option value="">Sin diseño del repositorio</option>
-            {(designs || [])
-              .filter((d) => d.pod_permitido !== false)
-              .map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                  {d.pod_permitido ? ' ✅' : ''}
-                </option>
-              ))}
-          </select>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select
+              value={value.designId || ''}
+              onChange={(e) => onChange({ designId: e.target.value || null, modelId: null, productName: e.target.value ? value.productName : null, verdict: null, clientApproved: false })}
+              className={INPUT_CLASS}
+            >
+              <option value="">Diseño Sublimación...</option>
+              {(designs || [])
+                .filter((d) => d.pod_permitido !== false)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} {d.pod_permitido ? ' ✅' : ''}
+                  </option>
+                ))}
+            </select>
+            <select
+              value={value.modelId || ''}
+              onChange={(e) => onChange({ modelId: e.target.value || null, designId: null, productName: null, verdict: null, clientApproved: false })}
+              className={INPUT_CLASS}
+            >
+              <option value="">Modelo 3D...</option>
+              {(models || [])
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+
           <select
             value={value.productName || ''}
-            onChange={(e) => handleProductChange(e.target.value)}
-            disabled={!value.designId}
+            onChange={(e) => onChange({ ...value, productName: e.target.value || null, verdict: null })}
+            disabled={!value.designId && !value.modelId}
             className={`${INPUT_CLASS} disabled:opacity-40`}
           >
             <option value="">Producto destino...</option>
