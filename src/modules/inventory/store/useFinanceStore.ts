@@ -69,6 +69,18 @@ export interface DayActivity {
   orders: number;
 }
 
+export interface ReceivableOrder {
+  id: string;
+  customer_name: string | null;
+  status: string;
+  total_amount: number;
+  advance_payment: number;
+  balance: number;
+  created_at: string | null;
+  business_unit?: string | null;
+  days: number;
+}
+
 interface FinanceState {
   metrics: FinanceMetrics;
   monthlyTrend: MonthlyData[];
@@ -79,6 +91,7 @@ interface FinanceState {
   orderPipeline: OrderPipeline;
   projections: Projection[];
   todayActivity: DayActivity;
+  receivableOrders: ReceivableOrder[];
   isLoading: boolean;
   fetchAll: () => Promise<void>;
 }
@@ -98,6 +111,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   orderPipeline: { totalPending: 0, countPending: 0, totalDelivered: 0, countDelivered: 0, totalCancelled: 0, advancePayments: 0, conversionRate: 0 },
   projections: [],
   todayActivity: { income: 0, expenses: 0, transactions: 0, orders: 0 },
+  receivableOrders: [],
   isLoading: false,
 
   fetchAll: async () => {
@@ -255,6 +269,27 @@ export const useFinanceStore = create<FinanceState>((set) => ({
         if (bucket) { bucket.amount += balance; bucket.count += 1; }
       });
 
+      // ===== RECEIVABLE ORDERS (detalle por pedido) =====
+      const receivableOrders: ReceivableOrder[] = pendingOrders
+        .map((o: any) => {
+          const total = Number(o.total_amount || 0);
+          const advance = Number(o.advance_payment || 0);
+          const created = new Date(o.created_at || now);
+          return {
+            id: o.id,
+            customer_name: o.customer_name,
+            status: o.status,
+            total_amount: total,
+            advance_payment: advance,
+            balance: total - advance,
+            created_at: o.created_at,
+            business_unit: o.business_unit,
+            days: Math.floor((now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24)),
+          };
+        })
+        .filter((r) => r.balance > 0)
+        .sort((a, b) => b.balance - a.balance);
+
       // ===== AGING PAYABLES =====
       const agingPayables: AgingBucket[] = [
         { label: '0-30 días', minDays: 0, maxDays: 30, amount: 0, count: 0 },
@@ -292,6 +327,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       set({
         metrics: { totalIncome: income, totalExpenses: expenses, balance, pendingPayables, pendingReceivables, stockCost, stockValue, projectedProfit, avgMargin, moneyInStreet, patrimonio },
         monthlyTrend, categoryBreakdown, businessUnitBreakdown, agingReceivables, agingPayables, orderPipeline, projections, todayActivity,
+        receivableOrders,
         isLoading: false,
       });
     } catch (error) {
@@ -313,6 +349,7 @@ useTenantStore.subscribe((state, prev) => {
       orderPipeline: { totalPending: 0, countPending: 0, totalDelivered: 0, countDelivered: 0, totalCancelled: 0, advancePayments: 0, conversionRate: 0 },
       projections: [],
       todayActivity: { income: 0, expenses: 0, transactions: 0, orders: 0 },
+      receivableOrders: [],
       isLoading: false,
     });
   }

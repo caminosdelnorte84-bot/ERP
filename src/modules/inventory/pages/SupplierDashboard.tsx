@@ -3,9 +3,11 @@ import {
   Search, Building2, Plus, Truck, Phone, Mail, MapPin,
   Edit3, Trash2, Save, X, DollarSign, AlertTriangle,
   Clock, FileText, Eye, ChevronDown, ChevronUp,
+  ShoppingCart, Loader2,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { useSupplierStore, type Supplier, type SupplierDebt } from '../store/useSupplierStore';
+import { useInventoryStore, useOrderStore } from '../store/useInventoryStore';
 import { ARS } from '../../../shared/utils/format';
 
 type Tab = 'all' | 'debts';
@@ -55,6 +57,9 @@ export const SupplierDashboard = memo(() => {
     fetchSuppliers, fetchDebts, addSupplier, updateSupplier, deleteSupplier,
     addDebt, updateDebt, deleteDebt,
   } = useSupplierStore();
+  const {
+    fetchProducts, products, reserveStock, processPersonalization, adjustStock,
+  } = useInventoryStore();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<Tab>('all');
@@ -63,11 +68,81 @@ export const SupplierDashboard = memo(() => {
   const [editSupplier, setEditSupplier] = useState<Supplier | null>(null);
   const [viewDebtsFor, setViewDebtsFor] = useState<string | null>(null);
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
+  const [showPurchaseRequests, setShowPurchaseRequests] = useState(false);
+  const [purchaseRequests, setPurchaseRequests] = useState<any[]>([]);
+  const [purchaseLoading, setPurchaseLoading] = useState(false);
 
   const [supplierForm, setSupplierForm] = useState<SupplierForm>(EMPTY_SUPPLIER_FORM);
   const [debtForm, setDebtForm] = useState<DebtForm>(EMPTY_DEBT_FORM);
 
   useEffect(() => { fetchSuppliers(); fetchDebts(); }, [fetchSuppliers, fetchDebts]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const computePurchaseRequests = async () => {
+      setPurchaseLoading(true);
+      try {
+        // Fetch all pending orders with their items
+        const { data: pendingOrders, error: ordersError } = await useOrderStore.getState().getPendingOrdersWithItems();
+        if (ordersError) throw ordersError;
+
+        // Fetch all product variants with stock
+        const { data: variants, error: variantsError } = await useInventoryStore.getState().fetchAllProductVariants();
+        if (variantsError) throw variantsError;
+
+        // Build a map of variant_id -> stock_quantity
+        const stockMap = new Map();
+        variants?.forEach(v => stockMap.set(v.id, v.stock_quantity ?? 0));
+
+        // Compute shortfall per variant for each pending order
+        const requests: any[] = [];
+        pendingOrders?.forEach(order => {
+          const orderShortfall = {};
+          order.items?.forEach(item => {
+            const variations = item.variations || [];
+            variations.forEach((v: any) => {
+              const variantId = v.variant_id || v.id;
+              const orderedQty = v.quantity || 0;
+              const availableStock = stockMap.get(variantId) || 0;
+              const shortfall = Math.max(orderedQty - availableStock, 0);
+              if (shortfall > 0) {
+                const key = `${variantId}-${v.size || ''}-${v.color || ''}`;
+                if (!orderShortfall[key]) {
+                  orderShortfall[key] = {
+                    variant_id: variantId,
+                    size: v.size || null,
+                    color: v.color || null,
+                    ordered_quantity: orderedQty,
+                    available_stock: availableStock,
+                    shortfall_quantity: shortfall,
+                    supplier_id: order.supplier_id,
+                    order_id: order.id,
+                    order_number: order.order_number,
+                    customer_name: order.customer_name,
+                    status: 'PENDIENTE',
+                  };
+                } else {
+                  // Accumulate shortfall if same variant appears multiple times
+                  orderShortfall[key].shortfall_quantity += shortfall;
+                  orderShortfall[key].ordered_quantity += orderedQty;
+                }
+              }
+            });
+          });
+          Object.values(orderShortfall).forEach(req => requests.push(req));
+        });
+
+        if (!cancelled) setPurchaseRequests(requests);
+      } catch (err: any) {
+        console.error('Error computing purchase requests:', err);
+        if (!cancelled) Swal.fire('Error', err?.message || 'No se pudieron calcular las solicitudes de compra', 'error');
+      } finally {
+        if (!cancelled) setPurchaseLoading(false);
+      }
+    };
+    computePurchaseRequests();
+    return () => { cancelled = true; };
+  }, [useOrderStore, useInventoryStore]);
 
   const filteredSuppliers = useMemo(() => {
     const term = searchTerm.toLowerCase();
@@ -87,6 +162,55 @@ export const SupplierDashboard = memo(() => {
     const categories = new Set(suppliers.map(s => s.category).filter(Boolean));
     return { totalDebt, pendingDebts, overdueDebts, totalSuppliers: suppliers.length, categories: categories.size };
   }, [suppliers, debts]);
+
+  const purchaseRequestsSection = useMemo(() => {
+    if (purchaseRequests.length === 0) return null;
+    const bySupplier = new Map<string, any[]>();
+    purchaseRequests.forEach(req => {
+      const sid = req.supplier_id;
+      if (!bySupplier.has(sid)) bySupplier.set(sid, []);
+      bySupplier.get(sid)!.push(req);
+    });
+    return (
+      <div className="mb-6">
+        <h2 className="text-sm font-black uppercase text-slate-500 tracking-widest mb-3">Lo que hay que pedir</h2>
+        {Array.from(bySupplier.entries()).map(([supplierId, requests]) => {
+          const supplier = suppliers.find(s => s.id === supplierId);
+          const totalShortfall = requests.reduce((sum, r) => sum + r.shortfall_quantity, 0);
+          return (
+            <div key={supplierId} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm mb-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center">
+                    <ShoppingCart className="w-3 h-3 text-amber-600" />
+                  </div>
+                  <span className="text-[9px] font-black uppercase text-amber-600">{supplier?.name || `Proveedor ${supplierId}`}</span>
+                </div>
+                <span className="text-[9px] font-black text-amber-600 tabular-nums">{totalShortfall}</span>
+              </div>
+              <p className="text-[9px] text-amber-500 mb-2">Solicitudes pendientes</p>
+              <div className="space-y-1">
+                {requests.slice(0, 5).map(req => (
+                  <div key={req.order_id} className="flex items-center justify-between py-1.5 px-2 rounded bg-amber-50 dark:bg-amber-900/30 text-xs">
+                    <span className="font-medium text-slate-600">{req.customer_name || 'Pedido'}</span>
+                    <span className="text-amber-600">{req.shortfall_quantity}</span>
+                  </div>
+                ))}
+                {requests.length > 5 && (
+                  <div className="text-[9px] text-slate-400">+{requests.length - 5} más</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {purchaseRequests.length > 5 && (
+          <div className="mt-3 px-2 text-right text-[9px] text-slate-400">
+            Ver todas ({purchaseRequests.length} solicitudes)
+          </div>
+        )}
+      </div>
+    );
+  }, [purchaseRequests, suppliers]);
 
   const toggleCard = useCallback((id: string) => {
     setExpandedCards(prev => {
@@ -416,7 +540,7 @@ export const SupplierDashboard = memo(() => {
                     const balance = (debt.amount || 0) - (debt.paid_amount || 0);
                     const isOverdue = debt.status === 'VENCIDA' || (debt.status !== 'PAGADA' && new Date(debt.due_date) < new Date());
                     return (
-                      <tr key={debt.id} className={`dark:text-white text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${isOverdue ? 'border-l-4 border-l-red-500' : ''}`}>
+                      <tr key={debt.id} className={`dark:text-white text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${isOverdue ? 'border-l-2 border-l-slate-400/50' : ''}`}>
                         <td className="p-4 font-bold uppercase">{supplier?.name || '—'}</td>
                         <td className="p-4 text-slate-600 dark:text-slate-300">{debt.description}</td>
                         <td className="p-4 text-right font-bold tabular-nums">{ARS.format(debt.amount || 0)}</td>
@@ -598,3 +722,4 @@ export const SupplierDashboard = memo(() => {
 
 SupplierDashboard.displayName = 'SupplierDashboard';
 export default SupplierDashboard;
+

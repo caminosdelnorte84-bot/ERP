@@ -260,9 +260,9 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
                     className="p-2 border-b border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/50 text-center relative hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                   >
                     <span
-                      className={`absolute top-1 left-2 text-[9px] font-black ${stockActual > 0 ? "text-emerald-500" : "text-slate-400"} opacity-80`}
+                      className={`absolute top-1 left-2 text-[9px] font-black ${stockActual > 0 ? "text-emerald-500" : "text-rose-400"} opacity-80`}
                     >
-                      Disp: {stockActual}
+                      Disp: {stockActual} ${stockActual === 0 ? '(stock 0 - agregar igual)' : ''}
                     </span>
                     {delivered > 0 && (
                       <span
@@ -283,17 +283,20 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
                           parseInt(e.target.value, 10) || 0;
                       }}
                       onInput={(e) => {
+                        const val = Number(e.currentTarget.value);
+                        // Allow any value when stock is 0; only show warning when stock > 0
+                        const overStock = stockActual > 0 && val > stockActual;
                         e.currentTarget.classList.toggle(
                           "!text-rose-500",
-                          Number(e.currentTarget.value) > stockActual,
+                          overStock,
                         );
                         e.currentTarget.classList.toggle(
                           "text-slate-900",
-                          Number(e.currentTarget.value) <= stockActual,
+                          !overStock,
                         );
                         e.currentTarget.classList.toggle(
                           "dark:text-white",
-                          Number(e.currentTarget.value) <= stockActual,
+                          !overStock,
                         );
                       }}
                       className={`w-full mt-4 h-12 bg-transparent text-center font-black text-xl focus:bg-blue-50 dark:focus:bg-blue-900/20 focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl transition-colors ${!variant ? "!text-amber-500 border-amber-300" : isOverStockInit ? "!text-rose-500" : "text-slate-900 dark:text-white"}`}

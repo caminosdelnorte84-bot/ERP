@@ -53,7 +53,7 @@ import {
   X, Save,
   Eye, Zap, Target, Truck, Scissors, Shirt,
   Box, ClipboardCheck,
-  Palette, CheckCheck,
+  Palette, CheckCheck, Flame,
 } from 'lucide-react';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'PARTIAL' | 'DELIVERED' | 'CANCELLED';
@@ -528,6 +528,9 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
                 const designLabel = dv === 'ok' ? 'DISEÑO OK' : dv === 'warn' ? 'DISEÑO AJUSTADO' : dv === 'bad' ? (approved ? 'PIXELADO APROBADO' : 'PIXELADO') : 'CON DISEÑO';
                 return <span title={order.design_product || undefined} className={cn('flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md', designCfg)}>{dv === 'bad' && approved ? <CheckCheck className="w-2.5 h-2.5" /> : <Palette className="w-2.5 h-2.5" />} {designLabel}</span>;
               })()}
+              {typeof order.design_quantity === 'number' && order.design_quantity > 1 && <span className="flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"><Package className="w-2.5 h-2.5" /> ×{order.design_quantity}</span>}
+              {order.design_type === '3d' && <span className="flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md bg-cyan-100 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-300"><Box className="w-2.5 h-2.5" /> 3D</span>}
+              {order.design_type === 'subli' && <span className="flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300"><Flame className="w-2.5 h-2.5" /> SUBLI</span>}
               {order.notes && order.notes.length > 0 && <StickyNote className="w-3 h-3 text-amber-500" />}
               {order.photos && order.photos.length > 0 && <Camera className="w-3 h-3 text-indigo-500" />}
             </div>
@@ -824,6 +827,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
                 <InfoCard label="Seña" value={ARS.format(advancePayment)} color="emerald" />
                 <InfoCard label="Debe" value={ARS.format(debt)} color={debt > 0 ? 'rose' : 'emerald'} />
                 <InfoCard label="Unidad" value={(order.businessUnit || '').replace('_', ' ')} />
+                <InfoCard label="Tipo" value={order.design_type === '3d' ? 'Impresión 3D' : order.design_type === 'subli' ? 'Sublimación' : '—'} />
               </div>
 
               {/* Priority */}

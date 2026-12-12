@@ -28,6 +28,8 @@ interface OrderFormProps {
     design_product?: string | null;
     design_verdict?: 'ok' | 'warn' | 'bad' | null;
     design_client_approved?: boolean | null;
+    design_quantity?: number | null;
+    design_type?: string | null;
   } | null;
   onClose: () => void;
   onSuccess: () => void;
@@ -62,12 +64,52 @@ export const OrderForm = memo(
     const [designMeta, setDesignMeta] = useState<OrderDesignMeta>({
       designId: orderToEdit?.design_id || null,
       productName: orderToEdit?.design_product || null,
+      modelId: null,
+      quantity: typeof orderToEdit?.design_quantity === 'number' && orderToEdit.design_quantity >= 1
+        ? orderToEdit.design_quantity
+        : 1,
       verdict: orderToEdit?.design_verdict ?? null,
       clientApproved: orderToEdit?.design_client_approved || false,
     });
 
+    const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
+    const [newCustomerDraft, setNewCustomerDraft] = useState({ name: "", phone: "", cuit: "", email: "" });
+    const [newCustomerSaving, setNewCustomerSaving] = useState(false);
+
+    const selectedClient =
+      selectedClientId !== "CONSUMIDOR_FINAL"
+        ? balances?.find((c) => c.id === selectedClientId) ?? null
+        : null;
+
     const handleDesignMetaChange = (patch: Partial<OrderDesignMeta>) =>
       setDesignMeta((prev) => ({ ...prev, ...patch }));
+
+    const handleCreateCustomer = async () => {
+      const name = newCustomerDraft.name.trim();
+      if (!name || newCustomerSaving) return;
+      setNewCustomerSaving(true);
+      try {
+        const { addCustomer } = useCrmStore.getState();
+        await addCustomer({
+          name: name.toUpperCase(),
+          type: "MINORISTA",
+          phone: newCustomerDraft.phone.trim() || null,
+          email: newCustomerDraft.email.trim() || null,
+          cuit: newCustomerDraft.cuit.trim() || null,
+          balance: 0,
+          is_supplier: false,
+        });
+        const updated = useCrmStore.getState().balances;
+        const found = updated.find((c) => c.name === name.toUpperCase());
+        if (found) setSelectedClientId(found.id);
+        setNewCustomerDraft({ name: "", phone: "", cuit: "", email: "" });
+        setShowNewCustomerModal(false);
+      } catch (err) {
+        Swal.fire("Error", (err as Error).message, "error");
+      } finally {
+        setNewCustomerSaving(false);
+      }
+    };
 
     useEffect(() => {
       const sync = async () => {
@@ -175,6 +217,12 @@ export const OrderForm = memo(
             designMeta.verdict === 'bad' && designMeta.clientApproved
               ? new Date().toISOString()
               : null,
+          design_quantity: designMeta.quantity,
+          design_type: designMeta.modelId
+            ? "3d"
+            : designMeta.designId
+              ? "subli"
+              : (orderToEdit?.design_type ?? null),
         };
 
         const upsertPayload: Database['public']['Tables']['orders']['Insert'] = orderToEdit
@@ -231,6 +279,15 @@ export const OrderForm = memo(
       }
     };
 
+    const onValidationError = (errors: Record<string, { message?: string } | undefined>) => {
+      const messages = Object.values(errors).map((e) => e?.message).filter(Boolean) as string[];
+      const detail =
+        messages.length > 0
+          ? messages.slice(0, 3).join(" · ") + (messages.length > 3 ? ` · +${messages.length - 3} más` : "")
+          : "Revisá el formulario y completá los campos obligatorios.";
+      Swal.fire("Faltan datos para confirmar", detail, "warning");
+    };
+
     const handleAddProductClick = async () => {
       const productOptions = (products || [])
         .map((p) => `<option value="${p.id}">${p.name}</option>`)
@@ -278,7 +335,7 @@ export const OrderForm = memo(
             </header>
 
             <form
-              onSubmit={handleSubmit(onSubmit)}
+              onSubmit={handleSubmit(onSubmit, onValidationError)}
               className="p-8 space-y-6 flex-1"
             >
               <div className="grid grid-cols-2 gap-4">
@@ -294,9 +351,16 @@ export const OrderForm = memo(
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="order-business-unit" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                    Unidad
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="order-business-unit" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
+                      Unidad
+                    </label>
+                    {designMeta.modelId ? (
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-cyan-600 text-white">3D</span>
+                    ) : designMeta.designId ? (
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-orange-600 text-white">SUBLI</span>
+                    ) : null}
+                  </div>
                   <select
                     id="order-business-unit"
                     {...register("businessUnit")}
@@ -310,10 +374,19 @@ export const OrderForm = memo(
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="order-customer" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                  Cliente / Organización
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="order-customer" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
+                    Cliente / Organización
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCustomerModal(true)}
+                    className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[9px] font-black uppercase transition-colors"
+                  >
+                    <Plus className="w-3 h-3" /> Nuevo cliente
+                  </button>
+                </div>
                 <select
                   id="order-customer"
                   value={selectedClientId}
@@ -323,10 +396,39 @@ export const OrderForm = memo(
                   <option value="CONSUMIDOR_FINAL">👤 CONSUMIDOR FINAL</option>
                   {(balances || []).map((c: CustomerBalance) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {c.name}{c.cuit ? ` · CUIT ${c.cuit}` : ""}
                     </option>
                   ))}
                 </select>
+
+                {selectedClient && (
+                  <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30">
+                    <div className="space-y-1">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Cliente</p>
+                      <p className="text-sm font-black text-blue-900 dark:text-blue-200 truncate">{selectedClient.name}</p>
+                      <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">{selectedClient.type}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Saldo</p>
+                      <p className="text-sm font-black text-blue-900 dark:text-blue-200">
+                        ${Number(selectedClient.balance || 0).toLocaleString("es-AR")}
+                      </p>
+                      <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">{selectedClient.phone || "Sin teléfono"}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Contacto</p>
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">{selectedClient.email || "Sin email"}</p>
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">{selectedClient.cuit ? `CUIT ${selectedClient.cuit}` : "Sin CUIT"}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Dirección</p>
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 line-clamp-2">{selectedClient.address || "Sin dirección"}</p>
+                      {selectedClient.loyalty_points ? (
+                        <p className="text-[11px] font-black text-amber-500">★ {selectedClient.loyalty_points} pts lealtad</p>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <OrderDesignLink value={designMeta} onChange={handleDesignMetaChange} />
@@ -405,7 +507,7 @@ export const OrderForm = memo(
             <footer className="p-8 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky bottom-0 z-20">
               <button
                 type="submit"
-                onClick={handleSubmit(onSubmit)}
+                onClick={handleSubmit(onSubmit, onValidationError)}
                 disabled={isSubmitting}
                 className="w-full py-5 bg-blue-600 hover:bg-blue-500 text-white rounded-3xl font-black text-sm uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-colors transition-transform transition-shadow"
               >
@@ -432,6 +534,93 @@ export const OrderForm = memo(
             />
           ) : null;
         })()}
+
+        {showNewCustomerModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+              onClick={() => setShowNewCustomerModal(false)}
+            />
+            <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <header className="px-6 pt-6 pb-4">
+                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Plus className="w-5 h-5 text-blue-600" />
+                  Nuevo cliente
+                </h3>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mt-1">
+                  Se creará y seleccionará automáticamente
+                </p>
+              </header>
+              <div className="px-6 space-y-3 pb-6">
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                    Nombre / Razón social <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    autoFocus
+                    value={newCustomerDraft.name}
+                    onChange={(e) => setNewCustomerDraft((d) => ({ ...d, name: e.target.value }))}
+                    placeholder="Ej. ACME SA"
+                    className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                      Teléfono
+                    </label>
+                    <input
+                      value={newCustomerDraft.phone}
+                      onChange={(e) => setNewCustomerDraft((d) => ({ ...d, phone: e.target.value }))}
+                      placeholder="+54 9 11 ..."
+                      className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                      CUIT
+                    </label>
+                    <input
+                      value={newCustomerDraft.cuit}
+                      onChange={(e) => setNewCustomerDraft((d) => ({ ...d, cuit: e.target.value }))}
+                      placeholder="30-12345678-9"
+                      className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={newCustomerDraft.email}
+                    onChange={(e) => setNewCustomerDraft((d) => ({ ...d, email: e.target.value }))}
+                    placeholder="ventas@acme.com"
+                    className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+              <footer className="px-6 pb-6 flex gap-3 bg-slate-50 dark:bg-slate-950/40">
+                <button
+                  type="button"
+                  onClick={() => setShowNewCustomerModal(false)}
+                  className="flex-1 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black text-xs uppercase tracking-widest hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateCustomer}
+                  disabled={!newCustomerDraft.name.trim() || newCustomerSaving}
+                  className="flex-1 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-colors"
+                >
+                  {newCustomerSaving ? "Creando..." : "Crear cliente"}
+                </button>
+              </footer>
+            </div>
+          </div>
+        )}
       </>
     );
   },

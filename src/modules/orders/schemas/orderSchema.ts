@@ -32,7 +32,7 @@ export const orderSchema = z.object({
   totalAmount: z.coerce.number().optional().default(0),
   advancePayment: z.coerce.number().optional().default(0),
 
-  items: z.array(orderItemSchema).min(1, 'Debe tener al menos un artículo (Prenda o Servicio)'),
+  items: z.array(orderItemSchema).min(0), // Hojas de ruta pueden ser solo de diseño (3D/sublimación) sin catálogo
 });
 
 // Tipos inferidos para TypeScript

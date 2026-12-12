@@ -98,6 +98,8 @@ export interface Order {
   design_verdict?: 'ok' | 'warn' | 'bad' | null;
   design_client_approved?: boolean | null;
   design_approved_at?: string | null;
+  design_quantity?: number | null;
+  design_type?: string | null;
 }
 
 interface OrderState {
@@ -128,7 +130,7 @@ interface OrderState {
   addPhoto: (orderId: string, url: string, name: string) => Promise<void>;
 }
 
-const META_COLUMNS = 'priority, production_stage, activity_log, notes, payments, photos, customer_phone, customer_email, internal_notes, design_id, design_product, design_verdict, design_client_approved, design_approved_at';
+const META_COLUMNS = 'priority, production_stage, activity_log, notes, payments, photos, customer_phone, customer_email, internal_notes, design_id, design_product, design_verdict, design_client_approved, design_approved_at, design_quantity, design_type';
 
 async function fetchTemplatesFromDB(): Promise<OrderTemplate[]> {
   const companyId = useTenantStore.getState().activeCompanyId;
@@ -261,6 +263,13 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     if (updates.customer_phone !== undefined) dbUpdates.customer_phone = updates.customer_phone;
     if (updates.customer_email !== undefined) dbUpdates.customer_email = updates.customer_email;
     if (updates.internal_notes !== undefined) dbUpdates.internal_notes = updates.internal_notes;
+    if (updates.design_id !== undefined) dbUpdates.design_id = updates.design_id;
+    if (updates.design_product !== undefined) dbUpdates.design_product = updates.design_product;
+    if (updates.design_verdict !== undefined) dbUpdates.design_verdict = updates.design_verdict;
+    if (updates.design_client_approved !== undefined) dbUpdates.design_client_approved = updates.design_client_approved;
+    if (updates.design_approved_at !== undefined) dbUpdates.design_approved_at = updates.design_approved_at;
+    if (updates.design_quantity !== undefined) dbUpdates.design_quantity = updates.design_quantity;
+    if (updates.design_type !== undefined) dbUpdates.design_type = updates.design_type;
 
     if (Object.keys(dbUpdates).length > 0) {
       const { error } = await supabase.from('orders').update(dbUpdates as OrderDbUpdate).eq('id', orderId);

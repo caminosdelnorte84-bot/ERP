@@ -16,6 +16,7 @@ export interface OrderDesignMeta {
   designId: string | null;
   productName: string | null;
   modelId: string | null;
+  quantity: number;
   verdict: PreflightVerdict | null;
   clientApproved: boolean;
 }
@@ -117,6 +118,7 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
   }, [showCreateModal]);
 
   const selected = designs?.find((d) => d.id === value.designId) || null;
+  const selectedModel = models?.find((m) => m.id === value.modelId) || null;
 
   useEffect(() => {
     let alive = false;
@@ -156,23 +158,6 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
     designs?.some((d) => d.id === value.designId && d.pod_permitido === false) ?? false;
 
   const licenseUnknown = !!selected && selected.pod_permitido !== true;
-
-  const handleDesignChange = (id: string) => {
-    onChange({
-      designId: id || null,
-      productName: id ? value.productName : null,
-      verdict: null,
-      clientApproved: false,
-    });
-    if (!id) {
-      setDpiInfo(null);
-      setAnalysisError(null);
-    }
-  };
-
-  const handleProductChange = (label: string) => {
-    onChange({ ...value, productName: label || null, verdict: null });
-  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -291,6 +276,81 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
               </option>
             ))}
           </select>
+
+          <div>
+            <label
+              htmlFor="order-design-quantity"
+              className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1 block mb-1"
+            >
+              Cantidad a producir
+            </label>
+            <input
+              id="order-design-quantity"
+              type="number"
+              min={1}
+              step={1}
+              value={value.quantity}
+              disabled={!value.designId && !value.modelId}
+              onChange={(e) => onChange({ ...value, quantity: Math.max(1, Number(e.target.value) || 1) })}
+              className={`${INPUT_CLASS} disabled:opacity-40`}
+            />
+            {(value.designId || value.modelId) && (
+              <p className="text-[10px] font-bold text-slate-400 mt-1">
+                {value.quantity} {value.quantity === 1 ? 'pieza' : 'piezas'} a producir
+              </p>
+            )}
+          </div>
+
+          {(selected || selectedModel) && (
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/60 dark:bg-slate-950/40 border border-violet-100 dark:border-violet-900/30">
+              {(() => {
+                const img = selected?.imagen ?? selectedModel?.imagen;
+                const meta = selected
+                  ? [
+                      selected.dimensions && `Dimensión: ${selected.dimensions}`,
+                      selected.file_format && `Formato: ${selected.file_format}`,
+                      selected.license_type && `Licencia: ${selected.license_type}`,
+                      selected.pod_nivel && `POD: ${selected.pod_nivel}`,
+                    ]
+                  : selectedModel
+                    ? [
+                        selectedModel.material && `Material: ${selectedModel.material}`,
+                        selectedModel.layer_height != null && `Altura: ${selectedModel.layer_height}`,
+                        selectedModel.infill != null && `Relleno: ${selectedModel.infill}%`,
+                        selectedModel.estimated_grams != null && `Peso: ~${selectedModel.estimated_grams}g`,
+                        selectedModel.estimated_time_hours != null && `Tiempo: ~${selectedModel.estimated_time_hours}h`,
+                      ]
+                    : [];
+                return (
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-14 h-14 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
+                      {img ? (
+                        <img
+                          src={img}
+                          alt={selected ? 'Vista previa del diseño' : 'Vista previa del modelo'}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageOff className="w-5 h-5 text-slate-300" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-violet-500">
+                        {selected ? 'Sublimación' : 'Impresión 3D'} · {selected?.name ?? selectedModel?.name}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        {meta.map((t, i) => (
+                          <span key={i} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
 
         {podLocked && (

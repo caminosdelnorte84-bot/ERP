@@ -1,4 +1,4 @@
-﻿import { memo, useCallback, useState, useEffect, lazy, Suspense } from 'react';
+﻿import { memo, useCallback, useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LogOut,
@@ -30,6 +30,8 @@ import {
   Sun,
   Plus,
   Pencil,
+  Check,
+  ChevronDown,
   Settings,
   BookOpen,
   Globe,
@@ -209,8 +211,13 @@ export const Sidebar = memo(() => {
   const [companies, setCompanies] = useState<CompanyRow[]>([]);
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<CompanyRow | null>(null);
+  const [isEnvMenuOpen, setIsEnvMenuOpen] = useState(false);
+  const envMenuRef = useRef<HTMLDivElement>(null);
+  const enabledCount = useCompanyModuleStore((state) => state.enabledModules.length);
 
-  const fetchCompanies = useCallback(async () => {
+  // Carga de empresas: lectura única al montar. Leemos el tenant vía getState
+  // para no reejecutar el fetch cada vez que cambia activeCompanyId.
+  const loadCompanies = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from("companies")
@@ -219,18 +226,20 @@ export const Sidebar = memo(() => {
       if (error) throw error;
       if (data && data.length > 0) {
         setCompanies(data);
-        if (!activeCompanyId) {
+        const current = useTenantStore.getState().activeCompanyId;
+        // Sin entorno activo, o el activo fue eliminado: caer al primero.
+        if (!current || !data.some((c) => c.id === current)) {
           setActiveCompany(data[0].id);
         }
       }
     } catch (err) {
       console.error("Error fetching companies:", err);
     }
-  }, [activeCompanyId, setActiveCompany]);
+  }, [setActiveCompany]);
 
   useEffect(() => {
-    fetchCompanies();
-  }, [fetchCompanies]);
+    void loadCompanies();
+  }, [loadCompanies]);
 
   useEffect(() => {
     if (activeCompanyId) {
@@ -238,14 +247,34 @@ export const Sidebar = memo(() => {
     }
   }, [activeCompanyId]);
 
+  // Cerrar el dropdown de entornos al hacer click afuera
+  useEffect(() => {
+    if (!isEnvMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (envMenuRef.current && !envMenuRef.current.contains(e.target as Node)) {
+        setIsEnvMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [isEnvMenuOpen]);
+
+  const handleSelectCompany = useCallback((id: string) => {
+    setIsEnvMenuOpen(false);
+    setActiveCompany(id);
+    navigate("/");
+  }, [setActiveCompany, navigate]);
+
+  const activeCompany = companies.find((c) => c.id === activeCompanyId) ?? null;
+
   const handleCompanySaved = useCallback((company: { id: string; name: string }) => {
-    fetchCompanies();
+    void loadCompanies();
     setActiveCompany(company.id);
     // Recargar módulos: la suscripción al tenant solo dispara si el id CAMBIA;
     // al editar la empresa actual hay que forzar la lectura de company_modules.
     void useCompanyModuleStore.getState().loadForCompany(company.id);
     navigate('/');
-  }, [fetchCompanies, setActiveCompany, navigate]);
+  }, [loadCompanies, setActiveCompany, navigate]);
 
   const handleCompanyDeleted = useCallback((deletedId: string) => {
     setCompanies((prev) => {
@@ -319,21 +348,70 @@ export const Sidebar = memo(() => {
               </button>
             </div>
           </div>
-          <select 
-            id="tenant-select"
-            value={activeCompanyId}
-            onChange={(e) => {
-              setActiveCompany(e.target.value);
-              navigate('/');
-            }}
-            className="w-full p-2 bg-slate-950 border border-slate-700 text-white font-bold text-xs rounded-xl focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 cursor-pointer transition-colors"
-          >
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <div className="relative" ref={envMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsEnvMenuOpen((v) => !v)}
+              aria-haspopup="listbox"
+              aria-expanded={isEnvMenuOpen}
+              className="w-full flex items-center justify-between gap-2 p-2.5 bg-slate-950 border border-slate-700 hover:border-brand-500/60 rounded-xl transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            >
+              <div className="min-w-0 text-left">
+                <p className="text-white font-black text-[11px] uppercase tracking-wider truncate">
+                  {activeCompany?.name ?? (companies.length > 0 ? 'Cargando…' : 'Sin entorno')}
+                </p>
+                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest truncate">
+                  {activeCompany?.commercial_name
+                    ? `${activeCompany.commercial_name} · ${enabledCount} módulos activos`
+                    : `${enabledCount} módulos activos`}
+                </p>
+              </div>
+              <ChevronDown className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${isEnvMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isEnvMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Entorno de trabajo"
+                className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-slate-900 border border-slate-700 rounded-xl shadow-xl shadow-black/40 overflow-hidden max-h-64 overflow-y-auto custom-scrollbar"
+              >
+                {companies.length === 0 && (
+                  <p className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+                    Sin entornos. Creá uno con “Nueva”.
+                  </p>
+                )}
+                {companies.map((c) => {
+                  const isActive = c.id === activeCompanyId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onClick={() => handleSelectCompany(c.id)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors ${
+                        isActive
+                          ? 'bg-brand-600/20'
+                          : 'hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className={`text-[11px] font-bold uppercase tracking-wider truncate ${isActive ? 'text-brand-300' : 'text-slate-200'}`}>
+                          {c.name}
+                        </p>
+                        {c.commercial_name && (
+                          <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest truncate">
+                            {c.commercial_name}
+                          </p>
+                        )}
+                      </div>
+                      {isActive && <Check className="w-3.5 h-3.5 shrink-0 text-brand-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* NAVIGATION */}

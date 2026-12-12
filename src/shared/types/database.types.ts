@@ -1118,6 +1118,8 @@ export type Database = {
           design_client_approved: boolean | null
           design_id: string | null
           design_product: string | null
+          design_quantity: number
+          design_type: string | null
           design_verdict: string | null
           due_date: string | null
           id: string
@@ -1149,6 +1151,8 @@ export type Database = {
           design_client_approved?: boolean | null
           design_id?: string | null
           design_product?: string | null
+          design_quantity?: number | null
+          design_type?: string | null
           design_verdict?: string | null
           due_date?: string | null
           id?: string
@@ -1179,6 +1183,8 @@ export type Database = {
           design_client_approved?: boolean | null
           design_id?: string | null
           design_product?: string | null
+          design_quantity?: number | null
+          design_type?: string | null
           design_verdict?: string | null
           due_date?: string | null
           id?: string
