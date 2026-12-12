@@ -151,6 +151,7 @@ export const PrintModelDetailModal = memo(function PrintModelDetailModal({
     { label: 'Relleno (infill)', value: model.infill != null ? `${model.infill}%` : '—', icon: Layers },
     { label: 'Tiempo estimado', value: formatHours(model.estimated_time_hours), icon: Clock },
     { label: 'Gramos estimados', value: formatGrams(model.estimated_grams), icon: Weight },
+    { label: 'Piezas / Componentes', value: model.piece_count != null ? `${model.piece_count} ${model.piece_count === 1 ? 'pieza' : 'piezas'}` : '—', icon: Layers },
   ];
 
   return (

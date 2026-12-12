@@ -337,6 +337,20 @@ export function PrintModelFormModal({
             placeholder="35"
           />
         </FormField>
+
+        <FormField label="Piezas que lo componen">
+          <Input
+            type="number"
+            step="1"
+            min="1"
+            value={form.piece_count ?? ''}
+            onChange={(e) => set('piece_count', toNumber(e.target.value))}
+            placeholder="Ej: 1"
+          />
+          <p className="mt-1 text-[9px] text-slate-400 dark:text-slate-500">
+            ¿Cuántas piezas impresas forman este modelo? Déjalo vacío si es una sola pieza.
+          </p>
+        </FormField>
       </div>
 
       {form.imagen && (

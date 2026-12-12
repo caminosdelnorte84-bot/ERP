@@ -26,6 +26,7 @@ export interface PrintModel {
   infill: number | null;
   estimated_time_hours: number | null;
   estimated_grams: number | null;
+  piece_count: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
