@@ -69,6 +69,26 @@ export const OrderCard = ({ order: initialOrder }: any) => {
     });
   };
 
+  const handleDelete = async () => {
+    const { isConfirmed } = await Swal.fire({
+      title: '¿Eliminar hoja de ruta?',
+      text: 'Esta acción eliminará la orden y todos sus items asociados. ¿Estás seguro?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc3545',
+      cancelButtonColor: '#6c757d',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar',
+    });
+
+    if (!isConfirmed) return;
+
+    // Llamar al onDelete prop que viene del padre (dashboard)
+    if (props.onDelete) {
+      await props.onDelete(order.id);
+    }
+  };
+
   return (
     <>
       {/* 1. LA TARJETA VISUAL */}
@@ -126,9 +146,16 @@ export const OrderCard = ({ order: initialOrder }: any) => {
             <div className="flex justify-end gap-2 pt-4 border-t border-slate-200">
               <button className="px-4 py-2 bg-white text-slate-600 font-black text-xs uppercase rounded-xl border hover:bg-slate-50">✏️ Editar</button>
               <button onClick={handlePrint} className="px-4 py-2 bg-blue-50 text-blue-600 font-black text-xs uppercase rounded-xl border border-blue-200 hover:bg-blue-100">🖨️ Remito</button>
-              
+
+              <button
+                onClick={handleDelete}
+                className="px-4 py-2 bg-rose-50 text-rose-600 font-black text-xs uppercase rounded-xl border border-rose-200 hover:bg-rose-100"
+              >
+                🗑️ Eliminar
+              </button>
+
               {isFullyProduced && currentStatus !== 'ENTREGADO' ? (
-                <button 
+                <button
                   onClick={(e) => { e.stopPropagation(); handleStatusChange('ENTREGADO'); }}
                   className="px-6 py-2 bg-emerald-600 text-white font-black text-xs uppercase rounded-xl shadow-lg hover:bg-emerald-500"
                 >

@@ -29,6 +29,19 @@ const formatGrams = (grams: number | null): string => {
   return `${grams}g`;
 };
 
+/** Badge compacto de categorías: la primera + "+n" si hay más; respaldo a la columna antigua. */
+const categoryLabel = (model: PrintModel): string => {
+  const cats =
+    model.categories && model.categories.length > 0
+      ? model.categories.filter(Boolean)
+      : model.category
+        ? [model.category]
+        : [];
+  if (cats.length === 0) return 'Sin categoría';
+  if (cats.length === 1) return cats[0];
+  return `${cats[0]} +${cats.length - 1}`;
+};
+
 export const PrintModelCard = memo(function PrintModelCard({
   model,
   onEdit,
@@ -70,7 +83,7 @@ export const PrintModelCard = memo(function PrintModelCard({
           <PrintStatusBadge status={model.status} />
         </div>
         <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur text-white text-[9px] font-black uppercase tracking-widest">
-          {model.category}
+          {categoryLabel(model)}
         </span>
       </button>
 

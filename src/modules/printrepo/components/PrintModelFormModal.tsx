@@ -27,32 +27,41 @@ const toNumber = (value: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-const buildInitialForm = (editingModel?: PrintModel | null): PrintModelInput =>
-  editingModel
-    ? {
-        name: editingModel.name,
-        category: editingModel.category ?? 'General',
-        status: editingModel.status ?? 'Idea',
-        link_descarga: editingModel.link_descarga ?? '',
-        imagen: editingModel.imagen ?? '',
-        material: editingModel.material ?? '',
-        layer_height: editingModel.layer_height ?? null,
-        infill: editingModel.infill ?? null,
-        estimated_time_hours: editingModel.estimated_time_hours ?? null,
-        estimated_grams: editingModel.estimated_grams ?? null,
-      }
-    : {
-        name: '',
-        category: 'General',
-        status: 'Idea',
-        link_descarga: '',
-        imagen: '',
-        material: '',
-        layer_height: null,
-        infill: null,
-        estimated_time_hours: null,
-        estimated_grams: null,
-      };
+const buildInitialForm = (editingModel?: PrintModel | null): PrintModelInput => {
+  if (editingModel) {
+    const legacy = editingModel.category?.trim() ? editingModel.category : 'General';
+    const cats =
+      editingModel.categories && editingModel.categories.length > 0
+        ? Array.from(new Set(editingModel.categories))
+        : [legacy];
+    return {
+      name: editingModel.name,
+      category: cats[0],
+      categories: cats,
+      status: editingModel.status ?? 'Idea',
+      link_descarga: editingModel.link_descarga ?? '',
+      imagen: editingModel.imagen ?? '',
+      material: editingModel.material ?? '',
+      layer_height: editingModel.layer_height ?? null,
+      infill: editingModel.infill ?? null,
+      estimated_time_hours: editingModel.estimated_time_hours ?? null,
+      estimated_grams: editingModel.estimated_grams ?? null,
+    };
+  }
+  return {
+    name: '',
+    category: 'General',
+    categories: ['General'],
+    status: 'Idea',
+    link_descarga: '',
+    imagen: '',
+    material: '',
+    layer_height: null,
+    infill: null,
+    estimated_time_hours: null,
+    estimated_grams: null,
+  };
+};
 
 export function PrintModelFormModal({
   isOpen,
@@ -75,12 +84,43 @@ export function PrintModelFormModal({
     new Set([
       ...DEFAULT_CATEGORIES,
       ...models.map((m) => m.category).filter(Boolean),
+      ...models.flatMap((m) => m.categories ?? []).filter(Boolean),
       ...customCategories,
     ])
   );
 
   const set = <K extends keyof PrintModelInput>(key: K, value: PrintModelInput[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
+
+  const toggleCategory = (cat: string) => {
+    const current = form.categories ?? [];
+    const next = current.includes(cat)
+      ? current.filter((c) => c !== cat)
+      : [...current, cat];
+    setForm((prev) => ({ ...prev, categories: next, category: next[0] ?? 'General' }));
+  };
+
+  const handleNewCategory = async () => {
+    const result = await Swal.fire({
+      title: 'Nueva categoría',
+      input: 'text',
+      inputPlaceholder: 'Nombre de la nueva categoría...',
+      showCancelButton: true,
+      confirmButtonText: 'Agregar',
+      cancelButtonText: 'Cancelar',
+      background: '#0f172a',
+      color: '#fff',
+    });
+    if (result.isConfirmed && result.value?.trim()) {
+      const newCat = result.value.trim();
+      setCustomCategories((prev) => (prev.includes(newCat) ? prev : [...prev, newCat]));
+      setForm((prev) => ({
+        ...prev,
+        categories: [...(prev.categories ?? []), newCat],
+        category: prev.categories?.[0] ?? newCat,
+      }));
+    }
+  };
 
   const handleScrape = async () => {
     const link = form.link_descarga?.trim();
@@ -102,7 +142,17 @@ export function PrintModelFormModal({
       });
 
       if (!response.ok) {
-        let errorMessage = `No se pudo extraer la información (código ${response.status}).`;
+        let errorMessage: string;
+        try {
+          const data = (await response.json()) as { error?: string };
+          errorMessage =
+            data?.error?.trim() || `No se pudo extraer la información (código ${response.status}).`;
+        } catch {
+          errorMessage = `No se pudo extraer la información (código ${response.status}).`;
+        }
+        if (response.status === 401) {
+          errorMessage = 'No hay sesión válida para autocompletar. Cerrá y volvé a entrar, e intentá de nuevo.';
+        }
         if (response.status === 404) {
           errorMessage = 'El servicio de autocompletado (Worker) no está activo. Verificá que el servidor esté corriendo.';
         }
@@ -122,7 +172,13 @@ export function PrintModelFormModal({
 
       const next: PrintModelInput = { ...form };
       if (result.name) next.name = result.name;
-      if (result.category) next.category = result.category;
+      if (result.category) {
+        next.category = result.category;
+        const currentCats = form.categories ?? [];
+        next.categories = currentCats.includes(result.category)
+          ? currentCats
+          : [...currentCats, result.category];
+      }
       if (result.material) next.material = result.material;
       if (result.layer_height != null) next.layer_height = result.layer_height;
       if (result.infill != null) next.infill = result.infill;
@@ -190,37 +246,40 @@ export function PrintModelFormModal({
           </FormField>
         </div>
 
-        <FormField label="Categoría">
-          <Select
-            value={form.category ?? 'General'}
-            onChange={async (e) => {
-              const val = e.target.value;
-              if (val === '__new__') {
-                const result = await Swal.fire({
-                  title: 'Nueva categoría',
-                  input: 'text',
-                  inputPlaceholder: 'Nombre de la nueva categoría...',
-                  showCancelButton: true,
-                  confirmButtonText: 'Agregar',
-                  cancelButtonText: 'Cancelar',
-                  background: '#0f172a',
-                  color: '#fff',
-                });
-                if (result.isConfirmed && result.value?.trim()) {
-                  const newCat = result.value.trim();
-                  setCustomCategories((prev) => [...prev, newCat]);
-                  set('category', newCat);
-                }
-              } else {
-                set('category', val);
-              }
-            }}
-            options={[
-              ...categories.map((c) => ({ value: c, label: c })),
-              { value: '__new__', label: '+ Agregar nueva categoría...' },
-            ]}
-          />
-        </FormField>
+        <div className="md:col-span-2">
+          <FormField label="Categorías (elegí una o más)">
+            <div className="flex flex-wrap gap-2">
+              {categories.map((c) => {
+                const selected = (form.categories ?? []).includes(c);
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => toggleCategory(c)}
+                    className={`px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border transition active:scale-95 ${
+                      selected
+                        ? 'bg-brand-500 border-brand-500 text-white shadow-lg shadow-brand-500/20'
+                        : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    {selected ? '✓ ' : ''}
+                    {c}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleNewCategory}
+                className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 dark:text-slate-500 hover:border-brand-400 hover:text-brand-400 transition active:scale-95"
+              >
+                + Nueva categoría
+              </button>
+            </div>
+            <p className="mt-1 text-[9px] text-slate-400 dark:text-slate-500">
+              Tocá las categorías que apliquen a este modelo. Podés marcar varias.
+            </p>
+          </FormField>
+        </div>
 
         <FormField label="Estado">
           <Select

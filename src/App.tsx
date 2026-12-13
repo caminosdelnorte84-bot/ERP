@@ -19,6 +19,7 @@ const DashboardInicio = lazy(() => import("./modules/home/pages/DashboardInicio"
 const SalesDashboard = lazy(() => import("./modules/inventory/pages/SalesDashboard").then(m => ({ default: m.SalesDashboard })));
 const ServicesDashboard = lazy(() => import("./modules/inventory/pages/ServicesDashboard").then(m => ({ default: m.ServicesDashboard })));
 const OrdersDashboard = lazy(() => import("./modules/orders/pages/OrdersDashboard").then(m => ({ default: m.OrdersDashboard })));
+const PurchaseRequestsDashboard = lazy(() => import("./modules/orders/pages/PurchaseRequestsDashboard").then(m => ({ default: m.PurchaseRequestsDashboard })));
 const InventoryDashboard = lazy(() => import("./modules/inventory/pages/InventoryDashboard").then(m => ({ default: m.InventoryDashboard })));
 const TreasuryDashboard = lazy(() => import("./modules/inventory/pages/TreasuryDashboard").then(m => ({ default: m.TreasuryDashboard })));
 const FinancialDashboard = lazy(() => import("./modules/inventory/pages/FinancialDashboard").then(m => ({ default: m.FinancialDashboard })));
@@ -92,6 +93,7 @@ export default function App() {
             <Route path="inventario" element={<InventoryDashboard />} />
             <Route path="ventas" element={<SalesDashboard />} />
             <Route path="pedidos" element={<OrdersDashboard />} />
+            <Route path="a-comprar" element={<PurchaseRequestsDashboard />} />
             <Route path="talleristas" element={<WorkerDashboard />} />
             <Route path="proveedores" element={<SupplierDashboard />} />
             <Route path="produccion" element={<ProductionDashboard />} />

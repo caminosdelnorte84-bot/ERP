@@ -281,6 +281,11 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         o.id === orderId ? { ...o, ...updates } : o,
       ),
     }));
+
+    // Recalcula "A Comprar" solo si el cambio afecta cantidades o estado.
+    if (updates.items !== undefined || updates.status !== undefined) {
+      void recomputePurchaseRequests();
+    }
   },
 
   registerPartialDelivery: async (orderId, deliveries) => {

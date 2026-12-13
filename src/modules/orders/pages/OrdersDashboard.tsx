@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback, memo, type ComponentProps } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useOrderStore,
   type Order,
@@ -53,7 +54,7 @@ import {
   X, Save,
   Eye, Zap, Target, Truck, Scissors, Shirt,
   Box, ClipboardCheck,
-  Palette, CheckCheck, Flame,
+  Palette, CheckCheck, Flame, ShoppingBag,
 } from 'lucide-react';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'PARTIAL' | 'DELIVERED' | 'CANCELLED';
@@ -124,6 +125,8 @@ const OrdersContent = memo(() => {
   } = useOrderStore();
 
   const { fetchBalances } = useCrmStore();
+
+  const navigate = useNavigate();
 
   const [isLoading, setIsLoading] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('ALL');
@@ -326,6 +329,9 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
 <button onClick={() => exportToCSV(filteredOrders)} className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand rounded-xl text-[10px] font-black uppercase transition-colors transition-transform active:scale-95">
             Exportar
           </button>
+          <button onClick={() => navigate('/a-comprar')} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand rounded-xl text-[10px] font-black uppercase transition-colors transition-transform active:scale-95">
+            <ShoppingBag className="w-4 h-4" /> A Comprar
+          </button>
           <button onClick={() => { setEditingOrder(null); setShowForm(true); }} className="flex items-center gap-2 px-5 py-2.5 bg-brand hover:bg-brand-700 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-brand/20 transition-colors transition-transform active:scale-95">
             <Plus className="w-4 h-4" /> Nuevo Pedido
           </button>
@@ -425,7 +431,24 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
             <EmptyState />
           ) : (
             filteredOrders.map((order) => (
-              <OrderCard key={order.id} order={order} onDeliver={handleDeliverVariation} onEdit={(o) => { setEditingOrder(o); setShowForm(true); }} onOpenRemito={(o) => { setActiveOrder(o); setIsRemitoOpen(true); }} onPrintLabel={triggerLabelPrint} onStatusChange={handleStatusChange} onCancel={handleCancelOrder} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onDuplicate={handleDuplicate} onSaveTemplate={handleSaveTemplate} onSetPriority={setPriority} onSetProductionStage={setProductionStage} onSelect={toggleOrderSelection} isSelected={selectedOrders.has(order.id)} onOpenDetail={(o) => { setDetailOrder(o); setDetailTab('info'); }} />
+              <OrderCard key={order.id} order={order} onDeliver={handleDeliverVariation} onEdit={(o) => { setEditingOrder(o); setShowForm(true); }} onOpenRemito={(o) => { setActiveOrder(o); setIsRemitoOpen(true); }} onPrintLabel={triggerLabelPrint} onStatusChange={handleStatusChange} onCancel={handleCancelOrder} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onDuplicate={handleDuplicate} onSaveTemplate={handleSaveTemplate} onSetPriority={setPriority} onSetProductionStage={setProductionStage} onSelect={toggleOrderSelection} isSelected={selectedOrders.has(order.id)} onOpenDetail={(o) => { setDetailOrder(o); setDetailTab('info'); }} onDelete={async () => {
+                  const { isConfirmed } = await Swal.fire({
+                    title: '¿Eliminar hoja de ruta?',
+                    text: 'Esta acción eliminará la orden y todos sus items asociados. ¿Estás seguro?',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#dc3545',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Sí, eliminar',
+                    cancelButtonText: 'Cancelar',
+                  });
+                  if (isConfirmed) {
+                    const store = useOrderStore.getState();
+                    store.deleteOrder(order.id);
+                    await store.fetchOrders();
+                  }
+                }}
+              />
             ))
           )}
         </div>
@@ -460,7 +483,7 @@ const EmptyState = memo(() => (
 EmptyState.displayName = 'EmptyState';
 
 // ========== ORDER CARD ==========
-const OrderCard = memo(({ order, onDeliver, onEdit, onOpenRemito, onPrintLabel, onStatusChange, onCancel, onAddNote, onAddPayment, onDuplicate, onSaveTemplate, onSetPriority, onSetProductionStage, onSelect, isSelected, onOpenDetail }: {
+const OrderCard = memo(({ order, onDeliver, onEdit, onOpenRemito, onPrintLabel, onStatusChange, onCancel, onAddNote, onAddPayment, onDuplicate, onSaveTemplate, onSetPriority, onSetProductionStage, onSelect, isSelected, onOpenDetail, onDelete }: {
   order: Order;
   onDeliver: (orderId: string, itemId: string, variantId: string, pendingQty: number, desc: string) => void;
   onEdit: (order: Order) => void;
@@ -477,6 +500,7 @@ const OrderCard = memo(({ order, onDeliver, onEdit, onOpenRemito, onPrintLabel, 
   onSelect: (orderId: string) => void;
   isSelected: boolean;
   onOpenDetail: (order: Order) => void;
+  onDelete: (orderId: string) => void;
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const totalAmount = order.total_amount || 0;

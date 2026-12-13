@@ -11,17 +11,22 @@ import {
   Trash2,
   Weight,
   Calculator,
+  Save,
 } from 'lucide-react';
 import { Modal } from '../../../shared/components/ui/Modal';
 import Swal from 'sweetalert2';
 import { useToastStore } from '../../../store/useToastStore';
 import { usePrintModelStore } from '../store/usePrintModelStore';
 import { usePrintModelFileStore } from '../store/usePrintModelFileStore';
+import { useFilamentStore } from '../../filaments/store/useFilamentStore';
 import { usePrintJobStore } from '../../printjobs/store/usePrintJobStore';
 import { formatHoursHuman, hoursToTime } from '../../../shared/utils/format';
 import { type PrintModel, type PrintStatus } from '../types';
 import { PrintStatusBadge } from './PrintStatusBadge';
 import { PrintModelFilesSection } from './PrintModelFilesSection';
+
+// helper para formato de moneda ARS
+const fmt = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
 
 interface PrintModelDetailModalProps {
   model: PrintModel | null;
@@ -43,6 +48,12 @@ const formatHours = (hours: number | null): string =>
 
 const formatGrams = (grams: number | null): string =>
   grams == null ? '—' : `${grams} g`;
+
+/** Categorías efectivas del modelo: el arreglo nuevo, con respaldo a la columna única antigua. */
+const modelCategoriesOf = (model: PrintModel): string[] => {
+  if (model.categories && model.categories.length > 0) return model.categories.filter(Boolean);
+  return model.category ? [model.category] : [];
+};
 
 const STATUS_ACTIONS: { status: PrintStatus; className: string }[] = [
   { status: 'En Cola', className: 'bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 border-amber-500/30' },
@@ -79,6 +90,82 @@ export const PrintModelDetailModal = memo(function PrintModelDetailModal({
     void navigate(`/calculadora-3d?${params.toString()}`);
   };
 
+  const handleCalculateAndSave = async () => {
+    // Obtener filamento de la tienda o usar defaults
+    const filamentStore = useFilamentStore.getState ? useFilamentStore.getState() : null;
+    const selectedFilament = filamentStore?.filaments?.[0] || null;
+
+    // Calcular costo por gramo del filamento
+    let pricePerGram = 0;
+    if (selectedFilament && selectedFilament.cost_per_kg != null && selectedFilament.cost_per_kg > 0) {
+      pricePerGram = selectedFilament.cost_per_kg / 1000;
+    } else {
+      // Default: leer de localStorage o usar valor por defecto
+      const storedDefaults = localStorage.getItem('raices-print3d-defaults');
+      const defaults = storedDefaults ? JSON.parse(storedDefaults) : {};
+      const rollWeight = (defaults.rollWeight ?? 1000);
+      const rollPrice = (defaults.rollPrice ?? 0);
+      if (rollWeight > 0) {
+        pricePerGram = rollPrice / rollWeight;
+      }
+    }
+
+    // Factor de desperdicio default 15%
+    const wasteFactor = 15;
+
+    // Costo de material (con desperdicio)
+    const cm = (model.estimated_grams ?? 0) * pricePerGram * (1 + wasteFactor / 100);
+
+    // Costo eléctrico
+    const storedDefaults2 = localStorage.getItem('raices-print3d-defaults');
+    const defaults2 = storedDefaults2 ? JSON.parse(storedDefaults2) : {};
+    const machinePower = (defaults2.machinePower ?? 250); // W
+    const electricityCost = (defaults2.electricityCost ?? 160); // $/kWh
+    const chElec = (machinePower / 1000) * electricityCost; // $/h
+    const ch = (model.estimated_time_hours ?? 0) * (chElec + (defaults2.amortizationPerHour ?? 0) + (defaults2.maintenancePerHour ?? 0));
+
+    // Costo de mano de obra
+    const laborRate = (defaults2.laborRate ?? 20); // $/h
+    const prepHours = 0;
+    const postHours = 0;
+    const cmo = (prepHours + postHours) * laborRate;
+
+    // Costo total por unidad
+    const cp = cm + ch + cmo;
+    const cpTotal = cp; // qty = 1 por defecto
+
+    // Precio base con costos fijos y design bonus
+    const fixedCostMonthly = (defaults2.fixedCostMonthly ?? 0);
+    const fixedCostPercent = (defaults2.fixedCostPercent ?? 10);
+    const ownDesign = true; // asumo que el modelo es propio
+    const designBonus = (defaults2.designBonus ?? 20);
+    const basePriceTotal = cpTotal + fixedCostMonthly * (fixedCostPercent / 100) + (ownDesign ? cpTotal * designBonus / 100 : 0);
+
+    // Margen de ganancia default 30%
+    const profitMargin = (defaults2.profitMargin ?? 30);
+    const priceWithMarginTotal = profitMargin < 100 ? basePriceTotal / (1 - profitMargin / 100) : basePriceTotal;
+
+    // IVA default 21%
+    const iva = (defaults2.iva ?? 21);
+    const priceWithIvaTotal = priceWithMarginTotal * (1 + iva / 100);
+
+    // Redondeo usando applyRounding pattern
+    const roundedTotal = Math.round(priceWithIvaTotal * 100) / 100;
+    const roundedUnit = Math.round(roundedTotal * 100) / 100;
+
+    // Guardar en el modelo
+    try {
+      await usePrintModelStore.getState().updateModel(model.id, {
+        estimated_cost: cp,
+        estimated_sale_price: roundedUnit,
+      });
+      toast(`Costos guardados: ${fmt.format(cp)} costo, ${fmt.format(roundedUnit)} venta`, { type: 'success' });
+    } catch (err) {
+      console.error(err);
+      toast('No se pudieron guardar los costos', { type: 'error' });
+    }
+  };
+
   const handleSendToProduction = async () => {
     setIsSendingToProduction(true);
     try {
@@ -87,7 +174,8 @@ export const PrintModelDetailModal = memo(function PrintModelDetailModal({
         status: 'presupuestado',
         inputs: {
           source: 'repositorio-detalle',
-          category: model.category,
+          category: modelCategoriesOf(model)[0] ?? model.category,
+          categories: modelCategoriesOf(model),
           material_modelo: model.material,
           estimated_grams_modelo: model.estimated_grams,
           estimated_time_hours_modelo: model.estimated_time_hours,
@@ -188,9 +276,14 @@ export const PrintModelDetailModal = memo(function PrintModelDetailModal({
         <div>
           <div className="flex items-center gap-2 flex-wrap mb-1">
             <PrintStatusBadge status={model.status} />
-            <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 text-[10px] font-black uppercase tracking-widest">
-              {model.category}
-            </span>
+            {modelCategoriesOf(model).map((cat) => (
+              <span
+                key={cat}
+                className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 text-[10px] font-black uppercase tracking-widest"
+              >
+                {cat}
+              </span>
+            ))}
           </div>
           <h2 className="text-lg font-black text-slate-900 dark:text-white leading-tight">
             {model.name}
@@ -272,6 +365,35 @@ export const PrintModelDetailModal = memo(function PrintModelDetailModal({
 
       {/* Archivos STL / G-code */}
       <PrintModelFilesSection modelId={model.id} />
+
+      {/* Panel de Costos */}
+      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+        <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3">
+          Estimación de costos y precio
+        </p>
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <div>
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Costo estimado</p>
+            <p className="text-sm font-black text-slate-800 dark:text-slate-100">
+              {model.estimated_cost != null ? fmt.format(model.estimated_cost) : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Precio de venta</p>
+            <p className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+              {model.estimated_sale_price != null ? fmt.format(model.estimated_sale_price) : '—'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleCalculateAndSave}
+          className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 text-[10px] font-black uppercase tracking-widest transition-colors"
+        >
+          <Save className="w-3.5 h-3.5" />
+          Calcular y guardar
+        </button>
+      </div>
 
       {/* Cambiar estado */}
       <div>

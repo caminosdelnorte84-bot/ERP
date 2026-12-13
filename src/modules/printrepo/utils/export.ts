@@ -21,6 +21,13 @@ const csvEscape = (value: unknown): string => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+/** Categorías efectivas del modelo (arreglo nuevo con respaldo a la columna antigua), unidas para exportar. */
+const categoriesJoined = (m: PrintModel): string => {
+  const cats =
+    m.categories && m.categories.length > 0 ? m.categories.filter(Boolean) : m.category ? [m.category] : [];
+  return cats.join('; ');
+};
+
 const countByStatus = (models: PrintModel[]): Record<string, number> => {
   const counts: Record<string, number> = {};
   for (const s of STATUSES) counts[s] = 0;
@@ -47,7 +54,7 @@ export function exportModelsCSV(models: PrintModel[], filename = 'repositorio-3d
 
   const dataRows = models.map((m) => [
     m.name,
-    m.category ?? '',
+    categoriesJoined(m),
     m.status,
     m.material ?? '',
     m.layer_height ?? '',
@@ -176,7 +183,7 @@ export async function exportModelsPDF(models: PrintModel[]) {
     doc.setTextColor(0);
     doc.setFontSize(9);
     doc.text(
-      `Categoría: ${model.category ?? '—'}  ·  Material: ${model.material ?? '—'}`,
+      `Categoría: ${categoriesJoined(model) || '—'}  ·  Material: ${model.material ?? '—'}`,
       14,
       y + 5,
     );

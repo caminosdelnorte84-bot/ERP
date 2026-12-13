@@ -4,6 +4,7 @@ import {
   LogOut,
   LayoutDashboard,
   ShoppingCart,
+  ShoppingBag,
   ClipboardList,
   Truck,
   Package,
@@ -54,7 +55,7 @@ import { NotificationBell } from '../../notifications/NotificationBell';
 import { RaicesLogo } from '../../ui/RaicesLogo';
 
 const getModuleForPath = (path: string) => {
-  if (path === '/pedidos') return 'orders';
+  if (path === '/pedidos' || path === '/a-comprar') return 'orders';
   if (path === '/cotizador') return 'quotes';
   if (path === '/sublimacion' || path === '/blanks' || path === '/calculadora-sublimacion' || path === '/produccion-sublimacion') return 'sublimation';
   if (path === '/mockups') return 'mockups';
@@ -122,6 +123,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { path: '/inventario', label: 'Inventario', icon: Package },
       { path: '/insumos', label: 'Insumos y Taller', icon: Ruler, highlight: 'indigo' },
       { path: '/proveedores', label: 'Proveedores', icon: Warehouse },
+      { path: '/a-comprar', label: 'A Comprar', icon: ShoppingBag },
     ],
   },
   {

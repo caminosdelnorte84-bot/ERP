@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import {
   Box,
   Plus,
@@ -11,6 +11,8 @@ import {
   PackageX,
   Lightbulb,
   FileDown,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { usePrintModelStore, PRINT_STATUSES } from '../store/usePrintModelStore';
@@ -24,6 +26,12 @@ import { Spinner } from '../../../shared/components/ui/Spinner';
 import { useToastStore } from '../../../store/useToastStore';
 
 const STATUS_FILTERS = ['Todos', ...PRINT_STATUSES] as const;
+
+/** Categorías efectivas de un modelo: el arreglo nuevo, con respaldo a la columna única antigua. */
+const modelCategoriesOf = (m: PrintModel): string[] => {
+  if (m.categories && m.categories.length > 0) return m.categories.filter(Boolean);
+  return m.category ? [m.category] : [];
+};
 
 const STATUS_KPI: { key: string; label: string; icon: typeof Clock; className: string }[] = [
   { key: 'Idea', label: 'Ideas', icon: Lightbulb, className: 'bg-slate-500/10 text-slate-400' },
@@ -44,13 +52,20 @@ export const PrintRepository = () => {
   const [editingModel, setEditingModel] = useState<PrintModel | null>(null);
   const [detailModel, setDetailModel] = useState<PrintModel | null>(null);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
+  const categoryScrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollCategoryBanner = useCallback((dir: 1 | -1) => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' });
+  }, []);
 
   useEffect(() => {
     fetchModels();
   }, [fetchModels]);
 
   const categories = useMemo(() => {
-    const set = new Set(models.map((m) => m.category).filter(Boolean));
+    const set = new Set(models.flatMap(modelCategoriesOf));
     return ['Todas', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
   }, [models]);
 
@@ -58,12 +73,14 @@ export const PrintRepository = () => {
     const term = searchTerm.trim().toLowerCase();
     return models.filter((m) => {
       if (statusFilter !== 'Todos' && m.status !== statusFilter) return false;
-      if (categoryFilter !== 'Todas' && m.category !== categoryFilter) return false;
+      if (categoryFilter !== 'Todas' && !modelCategoriesOf(m).includes(categoryFilter))
+        return false;
       if (!term) return true;
+      const catsMatch = modelCategoriesOf(m).some((c) => c.toLowerCase().includes(term));
       return (
         m.name.toLowerCase().includes(term) ||
         (m.material?.toLowerCase().includes(term) ?? false) ||
-        (m.category?.toLowerCase().includes(term) ?? false)
+        catsMatch
       );
     });
   }, [models, searchTerm, statusFilter, categoryFilter]);
@@ -208,6 +225,52 @@ export const PrintRepository = () => {
         ))}
       </div>
 
+      {/* BANNER DE CATEGORÍAS */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => scrollCategoryBanner(-1)}
+          aria-label="Categorías anteriores"
+          className="hidden md:flex shrink-0 w-10 h-10 rounded-2xl items-center justify-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+        >
+          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+        </button>
+
+        <div
+          ref={categoryScrollRef}
+          className="no-scrollbar flex-1 overflow-x-auto"
+        >
+          <div className="flex items-center gap-2 w-max">
+            {categories.map((c) => {
+              const isActive = categoryFilter === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCategoryFilter(c)}
+                  className={`shrink-0 px-4 py-2 rounded-2xl text-[11px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'bg-white dark:bg-slate-100 text-slate-900 dark:text-white shadow-md'
+                      : 'bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => scrollCategoryBanner(1)}
+          aria-label="Más categorías"
+          className="hidden md:flex shrink-0 w-10 h-10 rounded-2xl items-center justify-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+        >
+          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
       {/* FILTROS */}
       <div className="flex flex-col lg:flex-row lg:items-center gap-3">
         <div className="relative flex-1 min-w-0">
@@ -234,18 +297,6 @@ export const PrintRepository = () => {
             {STATUS_FILTERS.map((s) => (
               <option key={s} value={s}>
                 {s}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
-          >
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
               </option>
             ))}
           </select>

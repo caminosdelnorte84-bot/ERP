@@ -34,6 +34,15 @@ html {
   /* VANGUARDIA: Evitar que el papel imprima las "canaletas" grises de scroll en tablas largas */
   ::-webkit-scrollbar { display: none !important; }
 
+  /* Utilidad: ocultar scrollbars en contenedores con scroll horizontal (banners de píldoras) */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   /* 2. Ocultamos la interfaz del ERP (Sidebar, Navs, Toggles, Botones de acción) */
   aside, nav, header, .print\:hidden, button, [class*="ThemeToggle"] {
     display: none !important;

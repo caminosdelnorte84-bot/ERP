@@ -18,6 +18,7 @@ export interface PrintModel {
   company_id: string | null;
   name: string;
   category: string;
+  categories?: string[];
   status: string;
   link_descarga: string | null;
   imagen: string | null;
@@ -27,6 +28,8 @@ export interface PrintModel {
   estimated_time_hours: number | null;
   estimated_grams: number | null;
   piece_count: number | null;
+  estimated_cost: number | null;
+  estimated_sale_price: number | null;
   created_at: string | null;
   updated_at: string | null;
 }

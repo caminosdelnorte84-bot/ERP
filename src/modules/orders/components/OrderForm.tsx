@@ -289,30 +289,84 @@ export const OrderForm = memo(
     };
 
     const handleAddProductClick = async () => {
-      const productOptions = (products || [])
-        .map((p) => `<option value="${p.id}">${p.name}</option>`)
-        .join("");
-      const { value: selectedId } = await Swal.fire({
-        title: "BUSCAR PRENDA",
-        html: `<select id="sw-prod-id" class="swal2-input w-full! m-0! rounded-xl! dark:bg-slate-800 dark:text-white">
-               <option value="" disabled selected>Elegir del catálogo...</option>
-               ${productOptions}
-             </select>`,
+      // Filtrar productos por compañía activa
+      const companyId = useTenantStore.getState().activeCompanyId;
+      const companyProducts = (products || []).filter((p) => p.company_id === companyId);
+
+      // Mostrar opciones del catálogo existente
+      const catalogOptions = companyProducts.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+
+      // Input para nombre de nuevo producto (solo aparece si se quiere agregar uno nuevo)
+      const { value: selectedId, isDenied } = await Swal.fire({
+        title: "BUSCAR O AGREGAR PRENDA",
+        html: `
+          <select id="sw-prod-id" class="swal2-input w-full! m-0! rounded-xl! dark:bg-slate-800 dark:text-white">
+            <option value="" disabled selected>Elegir del catálogo...</option>
+            ${catalogOptions}
+          </select>
+          <br>
+          <input type="text" id="sw-new-prod-name" class="swal2-input w-full! m-0! rounded-xl! dark:bg-slate-800 dark:text-white" placeholder="Nombre de nueva prenda (opcional)">
+        `,
         showCancelButton: true,
         customClass: { popup: "dark:bg-slate-900 rounded-3xl" },
-        preConfirm: () =>
-          (document.getElementById("sw-prod-id") as HTMLSelectElement).value,
+        preConfirm: () => {
+          // Primero intentar seleccionar producto existente
+          const selectValue = (document.getElementById("sw-prod-id") as HTMLSelectElement).value;
+
+          // Verificar si también hay un nombre nuevo
+          const newNameInput = document.getElementById("sw-new-prod-name") as HTMLInputElement;
+          const newName = newNameInput ? newNameInput.value.trim() : '';
+
+          if (selectValue && selectValue !== '') {
+            // Usuario eligió un producto existente
+            return selectValue;
+          } else if (newName) {
+            // Usuario quiere agregar un nuevo producto - retornamos el nombre para crear después
+            return newName;
+          }
+          // Ningún caso válido
+          return null;
+        },
+        allowOutsideClick: false,
+        allowEscapeKey: false,
       });
 
+      if (isDenied) return;
+
       if (selectedId) {
-        const p = products.find((x) => x.id === selectedId);
-        if (p)
-          append({
-            id: crypto.randomUUID(),
-            type: "PRODUCT",
-            productName: p.name,
-            variations: [],
-          });
+        // Caso 1: Usuario seleccionó un producto existente del catálogo
+        if (selectedId !== '') {
+          const p = products.find((x) => x.id === selectedId);
+          if (p)
+            append({
+              id: crypto.randomUUID(),
+              type: "PRODUCT",
+              productName: p.name,
+              variations: [],
+            });
+        }
+        // Caso 2: Usuario escribió un nombre nuevo de prenda
+        else if (typeof selectedId === 'string' && selectedId.trim()) {
+          // Agregar nuevo producto al catálogo y al carrito
+          try {
+            const newProduct = await useCatalogStore.getState().addProduct({
+              name: selectedId.trim(),
+              category: 'prendas',
+              price: 0, // precio por defecto, se puede ajustar después
+              cost_price: 0,
+            });
+
+            append({
+              id: crypto.randomUUID(),
+              type: "PRODUCT",
+              productName: newProduct.name,
+              variations: [],
+            });
+            Swal.fire("¡Listo!", `Prenda "${newProduct.name}" agregada al catálogo`, "success");
+          } catch (err: any) {
+            Swal.fire("Error", `No se pudo agregar la prenda: ${err.message}`, "error");
+          }
+        }
       }
     };
 

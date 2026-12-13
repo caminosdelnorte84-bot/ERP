@@ -1576,6 +1576,8 @@ export type Database = {
           created_at: string
           estimated_grams: number | null
           estimated_time_hours: number | null
+          estimated_cost: number | null
+          estimated_sale_price: number | null
           id: string
           imagen: string | null
           infill: number | null
@@ -1593,6 +1595,8 @@ export type Database = {
           created_at?: string
           estimated_grams?: number | null
           estimated_time_hours?: number | null
+          estimated_cost?: number | null
+          estimated_sale_price?: number | null
           id?: string
           imagen?: string | null
           infill?: number | null
@@ -1609,6 +1613,8 @@ export type Database = {
           created_at?: string
           estimated_grams?: number | null
           estimated_time_hours?: number | null
+          estimated_cost?: number | null
+          estimated_sale_price?: number | null
           id?: string
           imagen?: string | null
           infill?: number | null
