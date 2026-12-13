@@ -120,8 +120,8 @@ const OrdersContent = memo(() => {
     orders = [], fetchOrders, registerPartialDelivery, updateOrder,
     addNote, addPayment, addActivityLog, setPriority, setProductionStage,
     viewMode, setViewMode, selectedOrders, toggleOrderSelection,
-    clearSelection, bulkChangeStatus, duplicateOrder,
-    saveTemplate,
+    clearSelection, bulkChangeStatus, bulkDelete, deleteOrder,
+    duplicateOrder, saveTemplate,
   } = useOrderStore();
 
   const { fetchBalances } = useCrmStore();
@@ -377,7 +377,8 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
             <span className="text-[10px] font-black text-brand">{selectedCount} seleccionados</span>
             <button onClick={() => { void SWAL.confirmAction('Completar pedidos', `${selectedCount} pedidos pasarán a ENTREGADO`).then((r) => { if (r.isConfirmed) void bulkChangeStatus('DELIVERED'); }); }} className="px-3 py-1 bg-emerald-500 text-white rounded-lg text-[9px] font-black uppercase">Completar</button>
             <button onClick={() => { void SWAL.warnAction('Cancelar pedidos', `${selectedCount} pedidos quedarán CANCELADOS. Esta acción no se puede deshacer`).then((r) => { if (r.isConfirmed) void bulkChangeStatus('CANCELLED'); }); }} className="px-3 py-1 bg-rose-500 text-white rounded-lg text-[9px] font-black uppercase">Cancelar</button>
-<button onClick={clearSelection} className="p-1 text-slate-400 hover:text-slate-600" aria-label="Limpiar selección"><X className="w-4 h-4" /></button>
+            <button onClick={() => { void SWAL.confirmAction('Eliminar pedidos', `${selectedCount} pedidos serán eliminados permanentemente. Esta acción no se puede deshacer`).then((r) => { if (r.isConfirmed) void bulkDelete(Array.from(selectedOrders)); }); }} className="px-3 py-1 bg-red-500 text-white rounded-lg text-[9px] font-black uppercase">Eliminar</button>
+            <button onClick={clearSelection} className="p-1 text-slate-400 hover:text-slate-600" aria-label="Limpiar selección"><X className="w-4 h-4" /></button>
           </div>
         )}
       </div>
@@ -433,7 +434,7 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
             filteredOrders.map((order) => (
               <OrderCard key={order.id} order={order} onDeliver={handleDeliverVariation} onEdit={(o) => { setEditingOrder(o); setShowForm(true); }} onOpenRemito={(o) => { setActiveOrder(o); setIsRemitoOpen(true); }} onPrintLabel={triggerLabelPrint} onStatusChange={handleStatusChange} onCancel={handleCancelOrder} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onDuplicate={handleDuplicate} onSaveTemplate={handleSaveTemplate} onSetPriority={setPriority} onSetProductionStage={setProductionStage} onSelect={toggleOrderSelection} isSelected={selectedOrders.has(order.id)} onOpenDetail={(o) => { setDetailOrder(o); setDetailTab('info'); }} onDelete={async () => {
                   const { isConfirmed } = await Swal.fire({
-                    title: '¿Eliminar hoja de ruta?',
+                    title: 'Eliminar hoja de ruta',
                     text: 'Esta acción eliminará la orden y todos sus items asociados. ¿Estás seguro?',
                     icon: 'warning',
                     showCancelButton: true,
@@ -443,9 +444,8 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
                     cancelButtonText: 'Cancelar',
                   });
                   if (isConfirmed) {
-                    const store = useOrderStore.getState();
-                    store.deleteOrder(order.id);
-                    await store.fetchOrders();
+                    await deleteOrder(order.id);
+                    await fetchOrders();
                   }
                 }}
               />
