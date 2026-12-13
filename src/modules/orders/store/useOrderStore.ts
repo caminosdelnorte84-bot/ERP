@@ -124,6 +124,8 @@ interface OrderState {
   selectAllOrders: (orderIds: string[]) => void;
   clearSelection: () => void;
   bulkChangeStatus: (status: Order['status']) => Promise<void>;
+  bulkDelete: (orderIds: string[]) => Promise<void>;
+  deleteOrder: (orderId: string) => Promise<void>;
   duplicateOrder: (orderId: string) => void;
   saveTemplate: (name: string, order: Order) => Promise<void>;
   deleteTemplate: (id: string) => Promise<void>;
@@ -464,6 +466,81 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     for (const id of selectedOrders) {
       await get().updateOrder(id, { status });
     }
+  },
+
+  bulkDelete: async (orderIds) => {
+    const { selectedOrders } = get();
+    // Confirm deletion via Swal
+    const Swal = {
+      fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {
+        const m = (await import('sweetalert2')).default as unknown as { fire: (...a: [options?: import('sweetalert2').SweetAlertOptions]) => Promise<unknown> };
+        return m.fire(...args);
+      },
+    };
+    const { isConfirmed } = await Swal.fire({
+      title: 'Eliminar pedidos',
+      text: `¿Seguro que deseas eliminar ${orderIds.length} pedidos? Esta acción no se puede deshacer.`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc3545',
+      cancelButtonColor: '#6c757d',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar',
+    });
+    if (!isConfirmed) {
+      set({ selectedOrders: new Set() });
+      return;
+    }
+    const companyId = useTenantStore.getState().activeCompanyId;
+    if (!companyId) return;
+    // Bulk delete from Supabase
+    const { error } = await supabase.from('orders').delete().in('id', orderIds).eq('company_id', companyId);
+    if (error) {
+      console.error('Error deleting orders:', error.message);
+      void Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'No se pudo eliminar los pedidos', showConfirmButton: false, timer: 3000 });
+      set({ selectedOrders: new Set() });
+      return;
+    }
+    // Clear selection and filter from local state
+    set({ selectedOrders: new Set() });
+    set((state) => ({
+      orders: state.orders.filter((o) => !orderIds.includes(o.id)),
+    }));
+  },
+
+  deleteOrder: async (orderId) => {
+    const { selectedOrders } = get();
+    // Confirm deletion via Swal
+    const Swal = {
+      fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {
+        const m = (await import('sweetalert2')).default as unknown as { fire: (...a: [options?: import('sweetalert2').SweetAlertOptions]) => Promise<unknown> };
+        return m.fire(...args);
+      },
+    };
+    const { isConfirmed } = await Swal.fire({
+      title: 'Eliminar hoja de ruta',
+      text: 'Esta acción eliminará la orden y todos sus items asociados. ¿Estás seguro?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc3545',
+      cancelButtonColor: '#6c757d',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar',
+    });
+    if (!isConfirmed) return;
+    const companyId = useTenantStore.getState().activeCompanyId;
+    if (!companyId) return;
+    // Single delete from Supabase
+    const { error } = await supabase.from('orders').delete().eq('id', orderId).eq('company_id', companyId);
+    if (error) {
+      console.error('Error deleting order:', error.message);
+      void Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'No se pudo eliminar el pedido', showConfirmButton: false, timer: 3000 });
+      return;
+    }
+    // Filter from local state
+    set((state) => ({
+      orders: state.orders.filter((o) => o.id !== orderId),
+    }));
   },
 
   duplicateOrder: (orderId) => {
