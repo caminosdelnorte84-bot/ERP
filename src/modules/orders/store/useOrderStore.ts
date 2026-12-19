@@ -477,7 +477,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         return m.fire(...args);
       },
     };
-    const { isConfirmed } = await Swal.fire({
+    const result = await Swal.fire({
       title: 'Eliminar pedidos',
       text: `¿Seguro que deseas eliminar ${orderIds.length} pedidos? Esta acción no se puede deshacer.`,
       icon: 'warning',
@@ -487,6 +487,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       confirmButtonText: 'Sí, eliminar',
       cancelButtonText: 'Cancelar',
     });
+    const isConfirmed = (result as { isConfirmed: boolean }).isConfirmed;
     if (!isConfirmed) {
       set({ selectedOrders: new Set() });
       return;
@@ -517,7 +518,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         return m.fire(...args);
       },
     };
-    const { isConfirmed } = await Swal.fire({
+    const result = await Swal.fire({
       title: 'Eliminar hoja de ruta',
       text: 'Esta acción eliminará la orden y todos sus items asociados. ¿Estás seguro?',
       icon: 'warning',
@@ -527,6 +528,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       confirmButtonText: 'Sí, eliminar',
       cancelButtonText: 'Cancelar',
     });
+    const isConfirmed = (result as { isConfirmed: boolean }).isConfirmed;
     if (!isConfirmed) return;
     const companyId = useTenantStore.getState().activeCompanyId;
     if (!companyId) return;
