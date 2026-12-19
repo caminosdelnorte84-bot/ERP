@@ -100,6 +100,7 @@ export default function App() {
             <Route path="egreso-stock" element={<StockWithdrawal />} />
             <Route path="historial-stock" element={<StockHistory />} />
             <Route path="calculadora" element={<CostCalculator />} />
+<Route path="economico" element={<EconomicDashboard />} />
 <Route path="recibo" element={<ReceiptPage />} />
             <Route path="calculadora-3d" element={<Print3DCalculator />} />
             <Route path="calculadora-sublimacion" element={<SublimationCalculator />} />

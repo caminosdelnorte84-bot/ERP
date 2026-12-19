@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { numberToWordsSpanish } from './receiptFormatters';
+import { numberToWordsSpanish, amountToWordsSpanish } from './receiptFormatters';
 
 describe('numberToWordsSpanish', () => {
   it('convierte números menores a 30 correctamente', () => {
@@ -34,6 +34,20 @@ describe('numberToWordsSpanish', () => {
   it('convierte millones', () => {
     expect(numberToWordsSpanish(1000000)).toBe('un millón');
     expect(numberToWordsSpanish(2500000)).toBe('dos millones quinientos mil');
+  });
+});
+
+describe('amountToWordsSpanish', () => {
+  it('escribe montos sin centavos', () => {
+    expect(amountToWordsSpanish(0)).toBe('cero pesos');
+    expect(amountToWordsSpanish(35)).toBe('treinta y cinco pesos');
+    expect(amountToWordsSpanish(105234)).toBe('ciento cinco mil doscientos treinta y cuatro pesos');
+  });
+
+  it('escribe centavos después de "con"', () => {
+    expect(amountToWordsSpanish(105234.5)).toBe('ciento cinco mil doscientos treinta y cuatro pesos con cincuenta');
+    expect(amountToWordsSpanish(105234.05)).toBe('ciento cinco mil doscientos treinta y cuatro pesos con cinco');
+    expect(amountToWordsSpanish(0.25)).toBe('cero pesos con veinticinco');
   });
 });
 

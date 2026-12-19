@@ -66,3 +66,18 @@ export function numberToWordsSpanish(num: number): string {
   const sufijo = resto > 0 ? ` ${numberToWordsSpanish(resto)}` : '';
   return `${prefijo}${sufijo}`.trim();
 }
+
+/**
+ * Convierte un monto con centavos a palabras en español, para la línea
+ * legal de recibos/pagarés: 105234.5 → "ciento cinco mil doscientos
+ * treinta y cuatro pesos con cincuenta".
+ */
+export function amountToWordsSpanish(amount: number): string {
+  const total = Math.round(Math.abs(amount) * 100);
+  const pesos = Math.floor(total / 100);
+  const centavos = total % 100;
+  const base = numberToWordsSpanish(pesos);
+  if (centavos === 0) return `${base} pesos`;
+  const centWords = numberToWordsSpanish(centavos);
+  return `${base} pesos con ${centWords}`;
+}

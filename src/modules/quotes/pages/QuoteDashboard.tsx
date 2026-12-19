@@ -4,7 +4,7 @@ import { useOrderStore } from '../../orders/store/useOrderStore';
 import { useCatalogStore, type Product } from '../../../store/useCatalogStore';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { generateQuotePDF } from '../../../utils/printQuotePDF';
-import { ARS } from '../../../shared/utils/format';
+import { formatAmount } from '../../../shared/utils/format';
 
 const Swal = {
   fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {
@@ -316,7 +316,7 @@ export function QuoteDashboard() {
     const customerName = quote.customers?.name || 'Sin cliente';
     const total = quote.total_amount || quote.total || 0;
     const quoteNumber = quote.quote_number || 'S/N';
-    const message = `Hola ${customerName}, le enviamos la cotización ${quoteNumber} por ${ARS.format(total)}. Gracias por su interés.`;
+    const message = `Hola ${customerName}, le enviamos la cotización ${quoteNumber} por ${formatAmount(total)}. Gracias por su interés.`;
     const url = `https://wa.me/?text=${encodeURIComponent(message)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -427,7 +427,7 @@ export function QuoteDashboard() {
           { label: 'Total', value: String(stats.total), color: 'text-slate-900 dark:text-white', bg: 'bg-white dark:bg-slate-800' },
           { label: 'Pendientes', value: String(stats.pending), color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-900/20' },
           { label: 'Aprobados', value: String(stats.approved), color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-900/20' },
-          { label: 'Valor Total', value: ARS.format(stats.totalValue), color: 'text-indigo-600', bg: 'bg-indigo-50 dark:bg-indigo-900/20' },
+          { label: 'Valor Total', value: formatAmount(stats.totalValue), color: 'text-indigo-600', bg: 'bg-indigo-50 dark:bg-indigo-900/20' },
         ].map(({ label, value, color, bg }) => (
           <div key={label} className={`${bg} rounded-2xl border border-slate-200 dark:border-slate-700 p-3 shadow-sm`}>
             <span className="text-[7px] font-black uppercase text-slate-400 tracking-widest">{label}</span>
@@ -506,7 +506,7 @@ export function QuoteDashboard() {
                       </span>
                     </td>
                     <td className="p-3 text-right font-black text-xs tabular-nums dark:text-white">
-                      {ARS.format(q.total_amount || q.total || 0)}
+                      {formatAmount(q.total_amount || q.total || 0)}
                     </td>
                     <td className="p-3 text-center">
                       <div className="flex items-center justify-center gap-1">
@@ -624,7 +624,7 @@ export function QuoteDashboard() {
                         className="w-full p-2.5 bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800 rounded-lg text-[10px] font-black text-rose-600 dark:text-rose-400 focus-visible:ring-2 focus-visible:ring-rose-500" />
                     </div>
                     <div className="w-full md:w-28 text-right">
-                      <span className="text-xs font-black text-slate-800 dark:text-white tabular-nums">{ARS.format(item.quantity * item.unit_price)}</span>
+                      <span className="text-xs font-black text-slate-800 dark:text-white tabular-nums">{formatAmount(item.quantity * item.unit_price)}</span>
                     </div>
                     {quoteItems.length > 1 && (
                       <button onClick={() => removeItemRow(index)} className="text-rose-500 hover:text-rose-600 p-1">
@@ -647,15 +647,15 @@ export function QuoteDashboard() {
                   <div className="grid grid-cols-2 gap-x-6 gap-y-2 mb-4">
                     <div className="text-right">
                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Costo estimado</p>
-                      <p className="text-sm font-black text-rose-600 dark:text-rose-400 tabular-nums">{ARS.format(totals.cost)}</p>
+                      <p className="text-sm font-black text-rose-600 dark:text-rose-400 tabular-nums">{formatAmount(totals.cost)}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Venta total</p>
-                      <p className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-tight">{ARS.format(totals.sale)}</p>
+                      <p className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-tight">{formatAmount(totals.sale)}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Ganancia</p>
-                      <p className={`text-xs font-black tabular-nums ${totals.profit > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>{ARS.format(totals.profit)}</p>
+                      <p className={`text-xs font-black tabular-nums ${totals.profit > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>{formatAmount(totals.profit)}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Margen real</p>
@@ -675,7 +675,7 @@ export function QuoteDashboard() {
                       onChange={e => handleTargetMarginChange(Number(e.target.value))}
                       className="w-14 p-1.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-black text-center dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
                     <span className="text-[9px] font-bold text-indigo-500 tabular-nums whitespace-nowrap">
-                      → Sugerido: {ARS.format(totals.suggested)}
+                      → Sugerido: {formatAmount(totals.suggested)}
                     </span>
                   </div>
                 </div>
