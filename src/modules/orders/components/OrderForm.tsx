@@ -12,6 +12,9 @@ import type { Database } from "../../../shared/types/database.types";
 
 import { OrderMatrixModal } from "./OrderMatrixModal";
 import { OrderDesignLink, type OrderDesignMeta } from "./OrderDesignLink";
+import { OrderHeader } from "./OrderHeader";
+import { OrderItems } from "./OrderItems";
+import { OrderActions } from "./OrderActions";
 
 interface OrderFormProps {
   orderToEdit?: {
@@ -133,6 +136,7 @@ export const OrderForm = memo(
               items: orderToEdit.items || [],
               totalAmount: Number(orderToEdit.total_amount || 0),
               advancePayment: Number(orderToEdit.advance_payment || 0),
+              notes: orderToEdit.notes || '',
             }
           : {
               dueDate: new Date().toISOString().split("T")[0],
@@ -142,6 +146,7 @@ export const OrderForm = memo(
               items: [],
               totalAmount: 0,
               advancePayment: 0,
+              notes: '',
             },
       });
 
@@ -207,6 +212,7 @@ export const OrderForm = memo(
           business_unit: data.businessUnit,
           total_amount: Number(data.totalAmount || 0),
           advance_payment: Number(data.advancePayment || 0),
+          notes: data.notes || '',
           items: data.items as never, // JSONB backup required by schema
           customer_id: selectedClientId === "CONSUMIDOR_FINAL" ? null : selectedClientId,
           design_id: designMeta.designId ?? null,
@@ -388,175 +394,35 @@ export const OrderForm = memo(
               </button>
             </header>
 
-            <form
-              onSubmit={handleSubmit(onSubmit, onValidationError)}
-              className="p-8 space-y-6 flex-1"
-            >
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label htmlFor="order-due-date" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                    Entrega Prometida
-                  </label>
-                  <input
-                    id="order-due-date"
-                    type="date"
-                    {...register("dueDate")}
-                    className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="order-business-unit" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                      Unidad
-                    </label>
-                    {designMeta.modelId ? (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-cyan-600 text-white">3D</span>
-                    ) : designMeta.designId ? (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-orange-600 text-white">SUBLI</span>
-                    ) : null}
-                  </div>
-                  <select
-                    id="order-business-unit"
-                    {...register("businessUnit")}
-                    className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <option value="ROJO_SHOWROOM">ROJO SHOWROOM</option>
-                    <option value="RAICES">RAÍCES</option>
-                    <option value="UNIFORMES">UNIFORMES</option>
-                    <option value="RJ_CO">RJ&CO.</option>
-                  </select>
-                </div>
-              </div>
+            <OrderHeader
+              control={control}
+              watchItems={watchItems}
+              selectedClientId={selectedClientId}
+              setSelectedClientId={setSelectedClientId}
+              balances={balances}
+              designMeta={designMeta}
+              handleDesignMetaChange={handleDesignMetaChange}
+              showNewCustomerModal={showNewCustomerModal}
+              setShowNewCustomerModal={setShowNewCustomerModal}
+              activeCompanyId={useTenantStore.getState().activeCompanyId}
+            />
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="order-customer" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                    Cliente / Organización
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewCustomerModal(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[9px] font-black uppercase transition-colors"
-                  >
-                    <Plus className="w-3 h-3" /> Nuevo cliente
-                  </button>
-                </div>
-                <select
-                  id="order-customer"
-                  value={selectedClientId}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500"
-                >
-                  <option value="CONSUMIDOR_FINAL">👤 CONSUMIDOR FINAL</option>
-                  {(balances || []).map((c: CustomerBalance) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}{c.cuit ? ` · CUIT ${c.cuit}` : ""}
-                    </option>
-                  ))}
-                </select>
+            <OrderItems
+              control={control}
+              watchItems={watchItems}
+              products={products}
+              activeCompanyId={useTenantStore.getState().activeCompanyId}
+              activeMatrixIndex={activeMatrixIndex}
+              setActiveMatrixIndex={setActiveMatrixIndex}
+              setValue={setValue}
+            />
 
-                {selectedClient && (
-                  <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30">
-                    <div className="space-y-1">
-                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Cliente</p>
-                      <p className="text-sm font-black text-blue-900 dark:text-blue-200 truncate">{selectedClient.name}</p>
-                      <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">{selectedClient.type}</p>
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Saldo</p>
-                      <p className="text-sm font-black text-blue-900 dark:text-blue-200">
-                        ${Number(selectedClient.balance || 0).toLocaleString("es-AR")}
-                      </p>
-                      <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">{selectedClient.phone || "Sin teléfono"}</p>
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Contacto</p>
-                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">{selectedClient.email || "Sin email"}</p>
-                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">{selectedClient.cuit ? `CUIT ${selectedClient.cuit}` : "Sin CUIT"}</p>
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500/70">Dirección</p>
-                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 line-clamp-2">{selectedClient.address || "Sin dirección"}</p>
-                      {selectedClient.loyalty_points ? (
-                        <p className="text-[11px] font-black text-amber-500">★ {selectedClient.loyalty_points} pts lealtad</p>
-                      ) : null}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <OrderDesignLink value={designMeta} onChange={handleDesignMetaChange} />
-
-              <div className="grid grid-cols-2 gap-4 bg-emerald-50 dark:bg-emerald-900/10 p-6 rounded-3xl border border-emerald-100 dark:border-emerald-900/30">
-                <div className="space-y-1">
-                  <label htmlFor="order-total" className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">
-                    Total $
-                  </label>
-                  <input
-                    id="order-total"
-                    type="number"
-                    {...register("totalAmount")}
-                    className="w-full p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-emerald-900 dark:text-white font-black text-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="order-advance" className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">
-                    Seña $
-                  </label>
-                  <input
-                    id="order-advance"
-                    type="number"
-                    {...register("advancePayment")}
-                    className="w-full p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-emerald-900 dark:text-white font-black text-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-6 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
-                    Items del Pedido
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={handleAddProductClick}
-                    className="px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase"
-                  >
-                    + Prenda
-                  </button>
-                </div>
-
-                <div className="space-y-4">
-                  {fields.map((f, i) => (
-                    <div
-                      key={f.id}
-                      className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 rounded-3xl shadow-sm relative"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => remove(i)}
-                        aria-label={`Eliminar ${watchItems[i]?.productName || 'prenda'}`}
-                        className="absolute top-4 right-4 text-slate-300 hover:text-rose-500 transition-colors"
-                      >
-                        ✕
-                      </button>
-                      <h4 className="text-lg font-black text-slate-900 dark:text-white uppercase truncate pr-8">
-                        {watchItems[i]?.productName || "Cargando..."}
-                      </h4>
-                      <button
-                        type="button"
-                        onClick={() => setActiveMatrixIndex(i)}
-                        className="w-full mt-4 py-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-[10px] font-black text-slate-400 hover:border-blue-500 hover:text-blue-500 transition-colors uppercase tracking-widest"
-                      >
-                        {watchItems[i]?.variations?.length > 0
-                          ? "📦 EDITAR CANTIDADES"
-                          : "+ CONFIGURAR MATRIZ"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </form>
+            <OrderActions
+              onSubmit={onSubmit}
+              onClose={onClose}
+              isSubmitting={isSubmitting}
+              setIsSubmitting={setIsSubmitting}
+            />
 
             <footer className="p-8 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky bottom-0 z-20">
               <button

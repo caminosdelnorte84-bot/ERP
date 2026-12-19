@@ -3,11 +3,12 @@ import {
   Search, Building2, Plus, Truck, Phone, Mail, MapPin,
   Edit3, Trash2, Save, X, DollarSign, AlertTriangle,
   Clock, FileText, Eye, ChevronDown, ChevronUp,
-  ShoppingCart, Loader2,
+  ShoppingCart,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { useSupplierStore, type Supplier, type SupplierDebt } from '../store/useSupplierStore';
-import { useInventoryStore, useOrderStore } from '../store/useInventoryStore';
+import { useInventoryStore } from '../store/useInventoryStore';
+import { useOrderStore } from '../../orders/store/useOrderStore';
 import { ARS } from '../../../shared/utils/format';
 
 type Tab = 'all' | 'debts';
@@ -42,6 +43,17 @@ const EMPTY_DEBT_FORM: DebtForm = {
 const SUPPLIER_CATEGORIES = ['TEXTIL', 'HILOS', 'ACCESORIOS', 'EMPATE', 'OTROS'];
 const DEBT_STATUSES = ['PENDIENTE', 'PARCIAL', 'PAGADA', 'VENCIDA'];
 
+interface PurchaseRequest {
+  variant_id: string;
+  size: string | null;
+  color: string | null;
+  ordered_quantity: number;
+  available_stock: number;
+  shortfall_quantity: number;
+  order_id: string;
+  customer_name: string;
+}
+
 function debtStatusColor(status: string) {
   switch (status?.toUpperCase()) {
     case 'PAGADA': return 'bg-emerald-500/10 text-emerald-600';
@@ -57,9 +69,8 @@ export const SupplierDashboard = memo(() => {
     fetchSuppliers, fetchDebts, addSupplier, updateSupplier, deleteSupplier,
     addDebt, updateDebt, deleteDebt,
   } = useSupplierStore();
-  const {
-    fetchProducts, products, reserveStock, processPersonalization, adjustStock,
-  } = useInventoryStore();
+
+  const products = useInventoryStore(s => s.products);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<Tab>('all');
@@ -68,8 +79,7 @@ export const SupplierDashboard = memo(() => {
   const [editSupplier, setEditSupplier] = useState<Supplier | null>(null);
   const [viewDebtsFor, setViewDebtsFor] = useState<string | null>(null);
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
-  const [showPurchaseRequests, setShowPurchaseRequests] = useState(false);
-  const [purchaseRequests, setPurchaseRequests] = useState<any[]>([]);
+  const [purchaseRequests, setPurchaseRequests] = useState<PurchaseRequest[]>([]);
   const [purchaseLoading, setPurchaseLoading] = useState(false);
 
   const [supplierForm, setSupplierForm] = useState<SupplierForm>(EMPTY_SUPPLIER_FORM);
@@ -82,44 +92,43 @@ export const SupplierDashboard = memo(() => {
     const computePurchaseRequests = async () => {
       setPurchaseLoading(true);
       try {
-        // Fetch all pending orders with their items
-        const { data: pendingOrders, error: ordersError } = await useOrderStore.getState().getPendingOrdersWithItems();
-        if (ordersError) throw ordersError;
+        // Load pending orders (items are inline on each order)
+        await useOrderStore.getState().fetchOrders();
+        const pendingOrders = useOrderStore.getState().orders.filter(
+          o => o.status === 'PENDING' || o.status === 'PARTIAL'
+        );
 
-        // Fetch all product variants with stock
-        const { data: variants, error: variantsError } = await useInventoryStore.getState().fetchAllProductVariants();
-        if (variantsError) throw variantsError;
+        // Load product variants with stock
+        await useInventoryStore.getState().fetchProducts();
+        const variants = useInventoryStore.getState().products;
 
         // Build a map of variant_id -> stock_quantity
-        const stockMap = new Map();
-        variants?.forEach(v => stockMap.set(v.id, v.stock_quantity ?? 0));
+        const stockMap = new Map<string, number>();
+        variants.forEach(v => stockMap.set(v.id, v.stock_quantity ?? 0));
 
         // Compute shortfall per variant for each pending order
-        const requests: any[] = [];
-        pendingOrders?.forEach(order => {
-          const orderShortfall = {};
-          order.items?.forEach(item => {
-            const variations = item.variations || [];
-            variations.forEach((v: any) => {
-              const variantId = v.variant_id || v.id;
+        const requests: PurchaseRequest[] = [];
+        pendingOrders.forEach(order => {
+          const orderShortfall: Record<string, PurchaseRequest> = {};
+          (order.items || []).forEach(item => {
+            (item.variations || []).forEach(v => {
+              const variantId = v.variationId;
+              if (!variantId) return;
               const orderedQty = v.quantity || 0;
-              const availableStock = stockMap.get(variantId) || 0;
+              const availableStock = stockMap.get(variantId) ?? 0;
               const shortfall = Math.max(orderedQty - availableStock, 0);
               if (shortfall > 0) {
-                const key = `${variantId}-${v.size || ''}-${v.color || ''}`;
+                const key = `${variantId}-${v.sizeId || ''}-${v.colorId || ''}`;
                 if (!orderShortfall[key]) {
                   orderShortfall[key] = {
                     variant_id: variantId,
-                    size: v.size || null,
-                    color: v.color || null,
+                    size: v.sizeId || null,
+                    color: v.colorId || null,
                     ordered_quantity: orderedQty,
                     available_stock: availableStock,
                     shortfall_quantity: shortfall,
-                    supplier_id: order.supplier_id,
                     order_id: order.id,
-                    order_number: order.order_number,
                     customer_name: order.customer_name,
-                    status: 'PENDIENTE',
                   };
                 } else {
                   // Accumulate shortfall if same variant appears multiple times
@@ -165,52 +174,42 @@ export const SupplierDashboard = memo(() => {
 
   const purchaseRequestsSection = useMemo(() => {
     if (purchaseRequests.length === 0) return null;
-    const bySupplier = new Map<string, any[]>();
-    purchaseRequests.forEach(req => {
-      const sid = req.supplier_id;
-      if (!bySupplier.has(sid)) bySupplier.set(sid, []);
-      bySupplier.get(sid)!.push(req);
-    });
+    const totalShortfall = purchaseRequests.reduce((sum, r) => sum + r.shortfall_quantity, 0);
+    const variantById = new Map(products.map(p => [p.id, p] as const));
+    const label = (req: PurchaseRequest) => {
+      const variant = variantById.get(req.variant_id);
+      return [variant?.product_name || 'Variedad', variant?.size_name, variant?.color_name]
+        .filter(Boolean)
+        .join(' · ');
+    };
     return (
-      <div className="mb-6">
-        <h2 className="text-sm font-black uppercase text-slate-500 tracking-widest mb-3">Lo que hay que pedir</h2>
-        {Array.from(bySupplier.entries()).map(([supplierId, requests]) => {
-          const supplier = suppliers.find(s => s.id === supplierId);
-          const totalShortfall = requests.reduce((sum, r) => sum + r.shortfall_quantity, 0);
-          return (
-            <div key={supplierId} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm mb-4">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center">
-                    <ShoppingCart className="w-3 h-3 text-amber-600" />
-                  </div>
-                  <span className="text-[9px] font-black uppercase text-amber-600">{supplier?.name || `Proveedor ${supplierId}`}</span>
-                </div>
-                <span className="text-[9px] font-black text-amber-600 tabular-nums">{totalShortfall}</span>
-              </div>
-              <p className="text-[9px] text-amber-500 mb-2">Solicitudes pendientes</p>
-              <div className="space-y-1">
-                {requests.slice(0, 5).map(req => (
-                  <div key={req.order_id} className="flex items-center justify-between py-1.5 px-2 rounded bg-amber-50 dark:bg-amber-900/30 text-xs">
-                    <span className="font-medium text-slate-600">{req.customer_name || 'Pedido'}</span>
-                    <span className="text-amber-600">{req.shortfall_quantity}</span>
-                  </div>
-                ))}
-                {requests.length > 5 && (
-                  <div className="text-[9px] text-slate-400">+{requests.length - 5} más</div>
-                )}
-              </div>
+      <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl border border-amber-200 dark:border-amber-900/50 p-4 mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center">
+              <ShoppingCart className="w-4 h-4 text-amber-600" />
             </div>
-          );
-        })}
-        {purchaseRequests.length > 5 && (
-          <div className="mt-3 px-2 text-right text-[9px] text-slate-400">
-            Ver todas ({purchaseRequests.length} solicitudes)
+            <div>
+              <h2 className="text-sm font-black uppercase text-slate-500 dark:text-slate-400 tracking-widest">Lo que hay que pedir</h2>
+              <p className="text-[9px] text-amber-500">Faltantes para pedidos pendientes o parciales</p>
+            </div>
           </div>
-        )}
+          <span className="text-xs font-black text-amber-600 tabular-nums">{totalShortfall} u.</span>
+        </div>
+        <div className="space-y-1">
+          {purchaseRequests.slice(0, 5).map(req => (
+            <div key={req.order_id} className="flex items-center justify-between py-1.5 px-2 rounded bg-white/70 dark:bg-slate-900/40 text-xs">
+              <span className="font-medium text-slate-600 dark:text-slate-300">{label(req)} — {req.customer_name || 'Pedido'}</span>
+              <span className="font-black text-amber-600 tabular-nums">{req.shortfall_quantity}</span>
+            </div>
+          ))}
+          {purchaseRequests.length > 5 && (
+            <div className="text-[9px] text-slate-400 px-2">+{purchaseRequests.length - 5} más</div>
+          )}
+        </div>
       </div>
     );
-  }, [purchaseRequests, suppliers]);
+  }, [purchaseRequests, products]);
 
   const toggleCard = useCallback((id: string) => {
     setExpandedCards(prev => {
@@ -420,7 +419,12 @@ export const SupplierDashboard = memo(() => {
 
       {/* ===== DIRECTORY VIEW ===== */}
       {activeTab === 'all' && (
-        isLoading ? (
+        purchaseLoading && purchaseRequests.length === 0 ? (
+          <div className="p-8 text-center text-slate-400 text-[10px] font-black uppercase tracking-widest animate-pulse">Calculando solicitudes...</div>
+        ) : (
+          <>
+            {purchaseRequestsSection}
+            {isLoading ? (
           <div className="p-12 text-center text-slate-400 text-xs font-black uppercase animate-pulse">Cargando...</div>
         ) : filteredSuppliers.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center shadow-xl">
@@ -512,8 +516,10 @@ export const SupplierDashboard = memo(() => {
               );
             })}
           </div>
-        )
-      )}
+        )}
+        </>
+      )
+    )}
 
       {/* ===== DEBTS VIEW ===== */}
       {activeTab === 'debts' && (

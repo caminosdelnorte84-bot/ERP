@@ -12,7 +12,6 @@ const OmnichannelInbox = lazy(() => import("./modules/crm/pages/OmnichannelInbox
 const CustomerCRM = lazy(() => import("./modules/customers/CustomerCRM").then(m => ({ default: m.CustomerCRM })));
 const POSDashboard = lazy(() => import("./modules/pos/POSDashboard").then(m => ({ default: m.POSDashboard })));
 const ProfitabilityDashboard = lazy(() => import("./modules/inventory/pages/ProfitabilityDashboard").then(m => ({ default: m.ProfitabilityDashboard })));
-const WorkerDashboard = lazy(() => import("./modules/production/components/WorkerDashboard").then(m => ({ default: m.WorkerDashboard })));
 const QuoteDashboard = lazy(() => import("./modules/quotes/pages/QuoteDashboard").then(m => ({ default: m.QuoteDashboard })));
 const SupplierDashboard = lazy(() => import("./modules/inventory/pages/SupplierDashboard").then(m => ({ default: m.SupplierDashboard })));
 const DashboardInicio = lazy(() => import("./modules/home/pages/DashboardInicio").then(m => ({ default: m.DashboardInicio })));
@@ -24,7 +23,6 @@ const InventoryDashboard = lazy(() => import("./modules/inventory/pages/Inventor
 const TreasuryDashboard = lazy(() => import("./modules/inventory/pages/TreasuryDashboard").then(m => ({ default: m.TreasuryDashboard })));
 const FinancialDashboard = lazy(() => import("./modules/inventory/pages/FinancialDashboard").then(m => ({ default: m.FinancialDashboard })));
 const ProductionDashboard = lazy(() => import("./modules/production/components/ProductionDashboard").then(m => ({ default: m.ProductionDashboard })));
-const RawMaterialDashboard = lazy(() => import("./modules/inventory/components/RawMaterialDashboard").then(m => ({ default: m.RawMaterialDashboard })));
 const CurrentAccounts = lazy(() => import("./modules/accounts/CurrentAccounts").then(m => ({ default: m.CurrentAccounts })));
 const RemitosDashboard = lazy(() => import("./modules/orders/pages/RemitosDashboard").then(m => ({ default: m.RemitosDashboard })));
 const CostCalculator = lazy(() => import("./modules/finances/pages/CostCalculator").then(m => ({ default: m.CostCalculator })));
@@ -94,12 +92,10 @@ export default function App() {
             <Route path="ventas" element={<SalesDashboard />} />
             <Route path="pedidos" element={<OrdersDashboard />} />
             <Route path="a-comprar" element={<PurchaseRequestsDashboard />} />
-            <Route path="talleristas" element={<WorkerDashboard />} />
             <Route path="proveedores" element={<SupplierDashboard />} />
             <Route path="produccion" element={<ProductionDashboard />} />
             <Route path="servicios" element={<ServicesDashboard />} />
             <Route path="pos" element={<POSDashboard />} />
-            <Route path="insumos" element={<RawMaterialDashboard />} />
             <Route path="ingreso-stock" element={<StockEntry />} />
             <Route path="egreso-stock" element={<StockWithdrawal />} />
             <Route path="historial-stock" element={<StockHistory />} />

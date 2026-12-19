@@ -25,7 +25,6 @@ import {
   Palette,
   PackageOpen,
   Frame,
-  Scissors,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -49,7 +48,6 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
       { name: 'Punto de Venta', path: '/ventas', icon: ShoppingCart, color: 'from-emerald-500 to-emerald-600' },
       { name: 'Pedidos', path: '/pedidos', icon: Route, color: 'from-indigo-500 to-indigo-600', module: 'orders' },
       { name: 'Remitos', path: '/remitos', icon: Truck, color: 'from-amber-500 to-amber-600' },
-      { name: 'A Fabricar', path: '/produccion', icon: Scissors, color: 'from-rose-500 to-rose-600' },
     ],
   },
   {

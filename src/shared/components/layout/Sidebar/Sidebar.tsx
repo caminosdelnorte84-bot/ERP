@@ -15,8 +15,6 @@ import {
   TrendingUp,
   FileText,
   Factory,
-  Scissors,
-  Ruler,
   Calculator,
   Printer,
   Boxes,
@@ -61,7 +59,7 @@ const getModuleForPath = (path: string) => {
   if (path === '/mockups') return 'mockups';
   if (path.includes('3d') || path === '/filamentos') return 'printjobs';
   if (path === '/inbox' || path === '/clientes' || path === '/cuentas-corrientes') return 'crm';
-  if (path === '/inventario' || path === '/insumos' || path === '/proveedores') return 'inventory';
+  if (path === '/inventario' || path === '/proveedores') return 'inventory';
   if (path === '/tesoreria' || path === '/finanzas' || path === '/rentabilidad' || path === '/calculadora') return 'finance';
   if (path === '/piezas') return 'pieces';
   return null;
@@ -90,8 +88,6 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { path: '/ventas', label: 'Punto de Venta', icon: ShoppingCart },
       { path: '/pedidos', label: 'Pedidos', icon: ClipboardList },
       { path: '/remitos', label: 'Remitos / Envíos', icon: Truck },
-      { path: '/produccion', label: 'A Fabricar', icon: Factory, highlight: 'rose', end: true },
-      { path: '/talleristas', label: 'Equipo y Taller', icon: Scissors, highlight: 'emerald' },
     ],
   },
   {
@@ -121,7 +117,6 @@ const NAV_SECTIONS: readonly NavSection[] = [
     defaultHighlight: 'indigo',
     routes: [
       { path: '/inventario', label: 'Inventario', icon: Package },
-      { path: '/insumos', label: 'Insumos y Taller', icon: Ruler, highlight: 'indigo' },
       { path: '/proveedores', label: 'Proveedores', icon: Warehouse },
       { path: '/a-comprar', label: 'A Comprar', icon: ShoppingBag },
     ],

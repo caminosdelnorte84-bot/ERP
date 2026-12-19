@@ -27,6 +27,7 @@ export const orderSchema = z.object({
   businessUnit: z.enum(['GENERAL', 'RAICES', 'RJ_CO', 'BITA_IT', 'ROJO_SHOWROOM', 'UNIFORMES']),
   status: z.enum(['PENDING', 'PARTIAL', 'DELIVERED', 'CANCELLED']),
   dueDate: z.string().min(1, "La fecha es requerida"),
+  notes: z.string().trim().optional().default(''), // Notas o observaciones adicionales
 
   // LA BÓVEDA (Plata total y Seña)
   totalAmount: z.coerce.number().optional().default(0),
