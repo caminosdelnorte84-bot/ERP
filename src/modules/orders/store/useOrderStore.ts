@@ -469,7 +469,6 @@ export const useOrderStore = create<OrderState>((set, get) => ({
   },
 
   bulkDelete: async (orderIds) => {
-    const { selectedOrders } = get();
     // Confirm deletion via Swal
     const Swal = {
       fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {
@@ -510,7 +509,6 @@ export const useOrderStore = create<OrderState>((set, get) => ({
   },
 
   deleteOrder: async (orderId) => {
-    const { selectedOrders } = get();
     // Confirm deletion via Swal
     const Swal = {
       fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {

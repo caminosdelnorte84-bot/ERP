@@ -377,7 +377,7 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
             <span className="text-[10px] font-black text-brand">{selectedCount} seleccionados</span>
             <button onClick={() => { void SWAL.confirmAction('Completar pedidos', `${selectedCount} pedidos pasarán a ENTREGADO`).then((r) => { if (r.isConfirmed) void bulkChangeStatus('DELIVERED'); }); }} className="px-3 py-1 bg-emerald-500 text-white rounded-lg text-[9px] font-black uppercase">Completar</button>
             <button onClick={() => { void SWAL.warnAction('Cancelar pedidos', `${selectedCount} pedidos quedarán CANCELADOS. Esta acción no se puede deshacer`).then((r) => { if (r.isConfirmed) void bulkChangeStatus('CANCELLED'); }); }} className="px-3 py-1 bg-rose-500 text-white rounded-lg text-[9px] font-black uppercase">Cancelar</button>
-            <button onClick={() => { void SWAL.confirmAction('Eliminar pedidos', `${selectedCount} pedidos serán eliminados permanentemente. Esta acción no se puede deshacer`).then((r) => { if (r.isConfirmed) void bulkDelete(Array.from(selectedOrders)); }); }} className="px-3 py-1 bg-red-500 text-white rounded-lg text-[9px] font-black uppercase">Eliminar</button>
+            <button onClick={() => { void bulkDelete(Array.from(selectedOrders)); }} className="px-3 py-1 bg-red-500 text-white rounded-lg text-[9px] font-black uppercase">Eliminar</button>
             <button onClick={clearSelection} className="p-1 text-slate-400 hover:text-slate-600" aria-label="Limpiar selección"><X className="w-4 h-4" /></button>
           </div>
         )}
@@ -433,20 +433,8 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
           ) : (
             filteredOrders.map((order) => (
               <OrderCard key={order.id} order={order} onDeliver={handleDeliverVariation} onEdit={(o) => { setEditingOrder(o); setShowForm(true); }} onOpenRemito={(o) => { setActiveOrder(o); setIsRemitoOpen(true); }} onPrintLabel={triggerLabelPrint} onStatusChange={handleStatusChange} onCancel={handleCancelOrder} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onDuplicate={handleDuplicate} onSaveTemplate={handleSaveTemplate} onSetPriority={setPriority} onSetProductionStage={setProductionStage} onSelect={toggleOrderSelection} isSelected={selectedOrders.has(order.id)} onOpenDetail={(o) => { setDetailOrder(o); setDetailTab('info'); }} onDelete={async () => {
-                  const { isConfirmed } = await Swal.fire({
-                    title: 'Eliminar hoja de ruta',
-                    text: 'Esta acción eliminará la orden y todos sus items asociados. ¿Estás seguro?',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#dc3545',
-                    cancelButtonColor: '#6c757d',
-                    confirmButtonText: 'Sí, eliminar',
-                    cancelButtonText: 'Cancelar',
-                  });
-                  if (isConfirmed) {
-                    await deleteOrder(order.id);
-                    await fetchOrders();
-                  }
+                  await deleteOrder(order.id);
+                  await fetchOrders();
                 }}
               />
             ))
@@ -608,6 +596,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
             <ActionBtn icon={DollarSign} label="Pago" onClick={(e) => { e.stopPropagation(); onAddPayment(order.id); }} color="emerald" />
             <ActionBtn icon={Eye} label="Detalle" onClick={(e) => { e.stopPropagation(); onOpenDetail(order); }} color="brand" />
             {order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && <ActionBtn icon={XCircle} label="Cancelar" onClick={(e) => { e.stopPropagation(); onCancel(order.id); }} color="rose" />}
+            <ActionBtn icon={PackageX} label="Eliminar" onClick={(e) => { e.stopPropagation(); onDelete(order.id); }} color="rose" />
           </div>
 
           {/* Priority */}
