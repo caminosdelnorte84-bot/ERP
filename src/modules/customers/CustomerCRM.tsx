@@ -1,11 +1,12 @@
-﻿import { useState, useEffect, useMemo, useCallback, memo } from 'react';
+﻿import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useCrmStore, type CustomerBalance } from '../crm/store/useCrmStore';
 import { useTenantStore } from '../../store/useTenantStore';
 import { ClientFormModal } from '../crm/pages/ClientFormModal';
 import { Badge, ExportButton, Avatar } from '../../shared/components/ui';
-import { Star, Gift, TrendingUp, ArrowDownLeft, ArrowUpRight, Search, Pencil, Trash2, FileText, ShoppingCart, StickyNote, Users, Store, Building2, Sparkles, Plus, Loader2, Send, AlertCircle } from 'lucide-react';
+import { Star, Gift, TrendingUp, ArrowDownLeft, ArrowUpRight, ArrowLeft, Search, Pencil, Trash2, FileText, ShoppingCart, StickyNote, Users, Store, Building2, Sparkles, Plus, Loader2, Send, AlertCircle } from 'lucide-react';
 import Swal from 'sweetalert2';
+import DOMPurify from 'dompurify';
 
 interface Movement {
   id: string;
@@ -67,8 +68,15 @@ export const CustomerCRM = memo(() => {
   const [aiAnalysis, setAiAnalysis] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiError, setAiError] = useState('');
+  const detailPanelRef = useRef<HTMLDivElement>(null);
+  // En móvil, qué panel ocupa la pantalla: la lista o el detalle del cliente
+  const [mobileView, setMobileView] = useState<'lista' | 'detalle'>('lista');
 
-  useEffect(() => { fetchBalances(searchTerm); }, [fetchBalances, searchTerm]);
+  // Búsqueda con debounce: evita disparar fetchBalances por cada tecla
+  useEffect(() => {
+    const timer = setTimeout(() => { fetchBalances(searchTerm); }, 300);
+    return () => clearTimeout(timer);
+  }, [fetchBalances, searchTerm]);
 
   const filteredCustomers = useMemo(() => {
     if (typeFilter === 'all') return customers;
@@ -84,7 +92,7 @@ export const CustomerCRM = memo(() => {
   }), [customers]);
 
   const exportCSV = useCallback(() => {
-    const header = 'Nombre,Email,Teléfono,Tipo,Ciudad';
+    const header = 'Nombre,Email,Teléfono,Tipo,Dirección';
     const rows = filteredCustomers.map(c =>
       [c.name, c.email ?? '', c.phone ?? '', c.type, c.address ?? ''].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
     );
@@ -100,32 +108,38 @@ export const CustomerCRM = memo(() => {
     setActiveTab('movimientos');
     setNotesValue(customer.notes ?? '');
 
+    // En móvil se muestra el panel de detalle a pantalla completa (ya no se apilan)
+    setMobileView('detalle');
+
     const companyId = useTenantStore.getState().activeCompanyId;
     if (!companyId) return;
 
-    const { data } = await supabase
-      .from('account_movements')
-      .select('id, date, description, movement_type, amount')
-      .eq('customer_id', customer.id)
-      .eq('company_id', companyId)
-      .order('date', { ascending: false });
-    setHistory((data as Movement[]) || []);
+    // Ejecutar las 3 consultas en paralelo para reducir el tiempo total de carga
+    const [movementsResult, loyaltyResult, ordersResult] = await Promise.all([
+      supabase
+        .from('account_movements')
+        .select('id, date, description, movement_type, amount')
+        .eq('customer_id', customer.id)
+        .eq('company_id', companyId)
+        .order('date', { ascending: false }),
+      supabase
+        .from('loyalty_points_history')
+        .select('id, created_at, points_change, reason')
+        .eq('customer_id', customer.id)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabase
+        .from('orders')
+        .select('id, created_at, total_amount, status, customer_name')
+        .eq('customer_id', customer.id)
+        .eq('company_id', companyId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+    ]);
 
-    const { data: loyaltyData } = await supabase
-      .from('loyalty_points_history')
-      .select('id, created_at, points_change, reason')
-      .eq('customer_id', customer.id)
-      .order('created_at', { ascending: false });
-    setLoyaltyHistory((loyaltyData as LoyaltyEntry[]) || []);
-
-    const { data: ordersData } = await supabase
-      .from('orders')
-      .select('id, created_at, total_amount, status, customer_name')
-      .eq('customer_id', customer.id)
-      .eq('company_id', companyId)
-      .order('created_at', { ascending: false })
-      .limit(20);
-    setOrderHistory((ordersData as OrderHistory[]) || []);
+    setHistory((movementsResult.data as Movement[]) || []);
+    setLoyaltyHistory((loyaltyResult.data as LoyaltyEntry[]) || []);
+    setOrderHistory((ordersResult.data as OrderHistory[]) || []);
   };
 
   const handleEdit = (customer: CustomerBalance) => {
@@ -143,9 +157,11 @@ export const CustomerCRM = memo(() => {
 
   const handleSaveNotes = async () => {
     if (!selectedCustomer) return;
+    // Sanitizar notas para prevenir XSS antes de guardarlas
+    const sanitizedNotes = DOMPurify.sanitize(notesValue || '');
     setIsSavingNotes(true);
     try {
-      await updateCustomer(selectedCustomer.id, { notes: notesValue || null });
+      await updateCustomer(selectedCustomer.id, { notes: sanitizedNotes || null });
       const updated = useCrmStore.getState().balances.find(c => c.id === selectedCustomer.id);
       if (updated) setSelectedCustomer(updated);
       Swal.fire({ icon: 'success', title: 'Notas guardadas', timer: 1200, showConfirmButton: false, background: '#0f172a', color: '#fff' });
@@ -197,7 +213,10 @@ export const CustomerCRM = memo(() => {
 
     try {
       await deleteCustomer(customer.id);
-      if (selectedCustomer?.id === customer.id) setSelectedCustomer(null);
+      if (selectedCustomer?.id === customer.id) {
+        setSelectedCustomer(null);
+        setMobileView('lista');
+      }
       Swal.fire({ icon: 'success', title: 'Eliminado', timer: 1500, showConfirmButton: false, background: '#0f172a', color: '#fff' });
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err instanceof Error ? err.message : 'No se pudo eliminar', background: '#0f172a', color: '#fff' });
@@ -206,18 +225,28 @@ export const CustomerCRM = memo(() => {
 
   const handleAwardPoints = async () => {
     if (!selectedCustomer || !pointsInput || !pointsReason) return;
+    const points = parseInt(pointsInput, 10);
+    if (isNaN(points) || points <= 0) {
+      Swal.fire({ icon: 'warning', title: 'Puntos inválidos', text: 'Ingresá un número de puntos mayor a 0', background: '#0f172a', color: '#fff' });
+      setIsSubmitting(false);
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await awardLoyaltyPoints(selectedCustomer.id, parseInt(pointsInput), pointsReason);
+      await awardLoyaltyPoints(selectedCustomer.id, points, pointsReason);
       const updated = useCrmStore.getState().balances.find(c => c.id === selectedCustomer.id);
       if (updated) setSelectedCustomer(updated);
-      const { data: loyaltyData } = await (supabase.from('loyalty_points_history') as any)
-        .select('id, created_at, points_change, reason')
-        .eq('customer_id', selectedCustomer.id)
-        .order('created_at', { ascending: false });
-      setLoyaltyHistory((loyaltyData as LoyaltyEntry[]) || []);
+      const newEntry: LoyaltyEntry = {
+        id: `local-${Date.now()}`,
+        created_at: new Date().toISOString(),
+        points_change: points,
+        reason: pointsReason,
+      };
+      setLoyaltyHistory((prev) => [newEntry, ...prev].slice(0, 50));
       setPointsInput('');
       setPointsReason('');
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err instanceof Error ? err.message : 'No se pudieron otorgar puntos', background: '#0f172a', color: '#fff' });
     } finally {
       setIsSubmitting(false);
     }
@@ -225,16 +254,24 @@ export const CustomerCRM = memo(() => {
 
   const handleRedeemPoints = async () => {
     if (!selectedCustomer || !pointsInput || !pointsReason) return;
+    const points = parseInt(pointsInput, 10);
+    if (isNaN(points) || points <= 0) {
+      Swal.fire({ icon: 'warning', title: 'Puntos inválidos', text: 'Ingresá un número de puntos mayor a 0', background: '#0f172a', color: '#fff' });
+      setIsSubmitting(false);
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await redeemLoyaltyPoints(selectedCustomer.id, parseInt(pointsInput), pointsReason);
+      await redeemLoyaltyPoints(selectedCustomer.id, points, pointsReason);
       const updated = useCrmStore.getState().balances.find(c => c.id === selectedCustomer.id);
       if (updated) setSelectedCustomer(updated);
-      const { data: loyaltyData } = await (supabase.from('loyalty_points_history') as any)
-        .select('id, created_at, points_change, reason')
-        .eq('customer_id', selectedCustomer.id)
-        .order('created_at', { ascending: false });
-      setLoyaltyHistory((loyaltyData as LoyaltyEntry[]) || []);
+      const newEntry: LoyaltyEntry = {
+        id: `local-${Date.now()}`,
+        created_at: new Date().toISOString(),
+        points_change: -points,
+        reason: pointsReason,
+      };
+      setLoyaltyHistory((prev) => [newEntry, ...prev].slice(0, 50));
       setPointsInput('');
       setPointsReason('');
     } catch (err) {
@@ -248,9 +285,17 @@ export const CustomerCRM = memo(() => {
 
   const handleAddMovement = async () => {
     if (!selectedCustomer || !movementAmount) return;
-    const amount = parseFloat(movementAmount.replace(',', '.'));
+    // Normalizar monto: quitar separador de miles (.), reemplazar coma decimal por punto
+    const normalized = movementAmount.replace(/\./g, '').replace(',', '.');
+    const amount = parseFloat(normalized);
     if (isNaN(amount) || amount <= 0) {
       Swal.fire({ icon: 'warning', title: 'Monto inválido', text: 'Ingresá un importe mayor a 0', background: '#0f172a', color: '#fff' });
+      return;
+    }
+    // Validar precisión de decimales (máximo 2 para pesos argentinos)
+    const decimals = (amount.toString().split('.')[1] || '').length;
+    if (decimals > 2) {
+      Swal.fire({ icon: 'warning', title: 'Monto inválido', text: 'Máximo 2 decimales para pesos argentinos', background: '#0f172a', color: '#fff' });
       return;
     }
     setIsSavingMovement(true);
@@ -265,7 +310,10 @@ export const CustomerCRM = memo(() => {
       setMovementAmount('');
       setMovementDesc('');
       setMovementDate(new Date().toISOString().slice(0, 10));
-      await loadCustomerData(selectedCustomer);
+      // addMovement refresca la fila del store: usamos la copia actualizada para que
+      // la tarjeta SALDO del panel se sincronice con el balance en vivo
+      const updated = useCrmStore.getState().balances.find(c => c.id === selectedCustomer.id);
+      await loadCustomerData(updated ?? selectedCustomer);
       Swal.fire({ icon: 'success', title: 'Movimiento registrado', timer: 1200, showConfirmButton: false, background: '#0f172a', color: '#fff' });
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err instanceof Error ? err.message : 'No se pudo registrar', background: '#0f172a', color: '#fff' });
@@ -281,20 +329,12 @@ export const CustomerCRM = memo(() => {
     setAiAnalysis('');
     try {
       const session = await supabase.auth.getSession();
-      const recentMoves = history.slice(0, 8).map(h => `- ${h.date ? new Date(h.date).toLocaleDateString('es-AR') : '?'} ${h.movement_type} $${h.amount} ${h.description ?? ''}`).join('\n');
-      const recentOrders = orderHistory.slice(0, 8).map(o => `- ${o.created_at ? new Date(o.created_at).toLocaleDateString('es-AR') : '?'} $${o.total_amount ?? 0} (${o.status ?? 'pendiente'})`).join('\n');
       const prompt = `
 Eres el asesor comercial de "Raíces", un emprendimiento de indumentaria y sublimación.
 Analizá este cliente y dame 3 recomendaciones accionables y concretas para aumentar la venta o retenerlo.
 Datos del cliente:
 - Nombre: ${selectedCustomer.name}
 - Tipo: ${selectedCustomer.type}
-- Saldo de cuenta: $${selectedCustomer.balance ?? 0} (positivo = nos debe)
-- Puntos de fidelización: ${selectedCustomer.loyalty_points ?? 0}
-Últimos movimientos:
-${recentMoves || 'Sin movimientos'}
-Últimos pedidos:
-${recentOrders || 'Sin pedidos'}
 Reglas:
 - Tono comercial, en español argentino, directo al grano.
 - Máximo 6 líneas. Usá viñetas.
@@ -327,7 +367,7 @@ Reglas:
   return (
     <div className="flex flex-col md:flex-row h-auto md:h-[calc(100vh-120px)] gap-4 md:gap-6 p-4">
       {/* Lista de Clientes */}
-      <div className="w-full md:w-1/3 min-h-[300px] md:min-h-0 bg-white dark:bg-slate-800 rounded-4xl border dark:border-slate-700 shadow-xl overflow-hidden flex flex-col">
+      <div className={`${mobileView === 'detalle' ? 'hidden md:flex' : 'flex'} w-full md:w-1/3 min-h-[300px] max-h-[420px] md:min-h-0 md:max-h-none bg-white dark:bg-slate-800 rounded-4xl border dark:border-slate-700 shadow-xl overflow-hidden flex-col`}>
         <div className="p-5 border-b dark:border-slate-700 space-y-3">
           <div className="flex justify-between items-center gap-3">
             <h2 className="font-black uppercase tracking-tighter italic dark:text-white whitespace-nowrap">Clientes</h2>
@@ -438,7 +478,7 @@ Reglas:
       </div>
 
       {/* Panel de Detalle */}
-      <div className="flex-1 bg-white dark:bg-slate-900 rounded-4xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+      <div ref={detailPanelRef} className={`${mobileView === 'lista' ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-white dark:bg-slate-900 rounded-4xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden`}>
         {selectedCustomer ? (
           <>
             {/* Header del cliente */}
@@ -446,6 +486,13 @@ Reglas:
               <div className="flex justify-between items-start">
                 <div>
                   <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => setMobileView('lista')}
+                      className="md:hidden p-1.5 -m-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                      title="Volver a la lista"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
                     <h3 className="text-2xl font-black text-slate-900 dark:text-white uppercase italic tracking-tighter">{selectedCustomer.name}</h3>
                     <button
                       onClick={() => handleEdit(selectedCustomer)}
@@ -479,7 +526,7 @@ Reglas:
                   {/* Card Saldo */}
                   <div className="bg-slate-100 dark:bg-slate-800 rounded-2xl px-4 py-3 text-right">
                     <p className="text-[10px] text-slate-500 uppercase font-black">Saldo cuenta</p>
-                    <p className={`text-lg font-black ${(selectedCustomer.balance ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <p className={`text-lg font-black ${(selectedCustomer.balance ?? 0) >= 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
                       ${(selectedCustomer.balance ?? 0).toLocaleString('es-AR')}
                     </p>
                   </div>

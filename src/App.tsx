@@ -22,6 +22,7 @@ const PurchaseRequestsDashboard = lazy(() => import("./modules/orders/pages/Purc
 const InventoryDashboard = lazy(() => import("./modules/inventory/pages/InventoryDashboard").then(m => ({ default: m.InventoryDashboard })));
 const TreasuryDashboard = lazy(() => import("./modules/inventory/pages/TreasuryDashboard").then(m => ({ default: m.TreasuryDashboard })));
 const FinancialDashboard = lazy(() => import("./modules/inventory/pages/FinancialDashboard").then(m => ({ default: m.FinancialDashboard })));
+const EconomicDashboard = lazy(() => import("./modules/economic/EconomicDashboard").then(m => ({ default: m.EconomicDashboard })));
 const ProductionDashboard = lazy(() => import("./modules/production/components/ProductionDashboard").then(m => ({ default: m.ProductionDashboard })));
 const CurrentAccounts = lazy(() => import("./modules/accounts/CurrentAccounts").then(m => ({ default: m.CurrentAccounts })));
 const RemitosDashboard = lazy(() => import("./modules/orders/pages/RemitosDashboard").then(m => ({ default: m.RemitosDashboard })));
@@ -88,6 +89,7 @@ export default function App() {
             <Route path="inicio" element={<DashboardInicio />} />
             <Route path="tesoreria" element={<TreasuryDashboard />} />
             <Route path="finanzas" element={<FinancialDashboard />} />
+            <Route path="economico" element={<EconomicDashboard />} />
             <Route path="inventario" element={<InventoryDashboard />} />
             <Route path="ventas" element={<SalesDashboard />} />
             <Route path="pedidos" element={<OrdersDashboard />} />
@@ -100,8 +102,7 @@ export default function App() {
             <Route path="egreso-stock" element={<StockWithdrawal />} />
             <Route path="historial-stock" element={<StockHistory />} />
             <Route path="calculadora" element={<CostCalculator />} />
-<Route path="economico" element={<EconomicDashboard />} />
-<Route path="recibo" element={<ReceiptPage />} />
+            <Route path="recibo" element={<ReceiptPage />} />
             <Route path="calculadora-3d" element={<Print3DCalculator />} />
             <Route path="calculadora-sublimacion" element={<SublimationCalculator />} />
             <Route path="produccion-3d" element={<PrintJobsPage />} />

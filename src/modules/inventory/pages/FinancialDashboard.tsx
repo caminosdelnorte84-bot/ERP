@@ -23,7 +23,7 @@ export const FinancialDashboard = memo(() => {
   const { metrics, monthlyTrend, categoryBreakdown, businessUnitBreakdown, agingReceivables, agingPayables, orderPipeline, projections, todayActivity, receivableOrders, isLoading: financeLoading, fetchAll } = useFinanceStore();
   const { products, inventory, fetchAllCatalogs } = useCatalogStore();
   const { transactions, fetchTransactions, updateTransaction, deleteTransaction, transferBetweenAccounts } = useTreasuryStore();
-  const { fetchBalances } = useCrmStore();
+  const { balances, fetchBalances } = useCrmStore();
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [showTxModal, setShowTxModal] = useState(false);
@@ -33,6 +33,8 @@ export const FinancialDashboard = memo(() => {
   const [txCategory, setTxCategory] = useState('INSUMOS');
   const [txPaymentMethod, setTxPaymentMethod] = useState('EFECTIVO');
   const [txBusinessUnit, setTxBusinessUnit] = useState('GENERAL');
+  const [txCustomerId, setTxCustomerId] = useState<string | null>(null);
+  const [txCustomerName, setTxCustomerName] = useState<string>('');
   const [dateRange, setDateRange] = useState<'thisMonth' | 'lastMonth' | 'quarter' | 'year' | 'all'>('all');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -53,6 +55,13 @@ export const FinancialDashboard = memo(() => {
   const [trDescription, setTrDescription] = useState('');
 
   useEffect(() => { fetchAll(); fetchAllCatalogs(); fetchTransactions(); fetchBalances(); }, [fetchAll, fetchAllCatalogs, fetchTransactions, fetchBalances]);
+
+  // Fetch customers when income modal opens
+  useEffect(() => {
+    if (txType === 'INCOME') {
+      fetchBalances();
+    }
+  }, [txType, fetchBalances]);
 
   // ===== Date-filtered metrics =====
   const filteredTxs = useMemo(() => {
@@ -172,14 +181,16 @@ export const FinancialDashboard = memo(() => {
         amount: Number(txAmount), description: txDescription.toUpperCase().trim(),
         type: txType, category: txCategory, business_unit: txBusinessUnit,
         payment_method: txPaymentMethod, date: new Date().toISOString(), status: 'COMPLETED',
+        customer_id: txType === 'INCOME' ? txCustomerId : undefined,
       });
       setShowTxModal(false); setTxAmount(''); setTxDescription('');
+      setTxCustomerId(null); setTxCustomerName('');
       Swal.fire({ title: txType === 'EXPENSE' ? 'Gasto registrado' : 'Ingreso registrado', icon: 'success', timer: 1200, showConfirmButton: false });
       fetchAll();
     } catch (err: any) {
       Swal.fire('Error', err?.message || 'No se pudo registrar', 'error');
     }
-  }, [txAmount, txDescription, txCategory, txPaymentMethod, txBusinessUnit, txType, fetchAll]);
+  }, [txAmount, txDescription, txCategory, txPaymentMethod, txBusinessUnit, txType, txCustomerId, txCustomerName, fetchAll]);
 
   const handlePrint = useCallback(() => { window.print(); }, []);
 
@@ -950,6 +961,29 @@ export const FinancialDashboard = memo(() => {
                   {['GENERAL', 'RAÍCES', 'ROJO_SHOWROOM', 'UNIFORMES', 'RJ_CO'].map(u => <option key={u} value={u}>{u.replace(/_/g, ' ')}</option>)}
                 </select>
               </div>
+              {txType === 'INCOME' && (
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Cliente</label>
+                  <select value={txCustomerName} onChange={e => {
+                    const selected = balances.find(b => b.name === e.target.value);
+                    if (selected) {
+                      setTxCustomerName(selected.name);
+                      setTxCustomerId(selected.id);
+                    } else {
+                      setTxCustomerName(e.target.value);
+                      setTxCustomerId(null);
+                    }
+                  }}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">
+                    <option value="">-- Seleccionar cliente --</option>
+                    {balances.map(c => (
+                      <option key={c.id} value={c.name}>
+                        {c.name} (${ARS.format(c.balance ?? 0)}) balance
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
             <div className="flex gap-2 mt-5">
               <button onClick={() => setShowTxModal(false)} className="flex-1 bg-slate-100 dark:bg-slate-800 py-2.5 rounded-xl text-xs font-black uppercase">Cancelar</button>

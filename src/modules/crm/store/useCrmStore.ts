@@ -31,6 +31,7 @@ interface CrmState {
   updateCustomer: (id: string, data: CustomerUpdate) => Promise<boolean>;
   deleteCustomer: (id: string) => Promise<boolean>;
   addMovement: (movement: MovementInsert) => Promise<boolean>;
+  refreshCustomer: (id: string) => Promise<void>;
   awardLoyaltyPoints: (customerId: string, points: number, reason: string, orderId?: string) => Promise<void>;
   redeemLoyaltyPoints: (customerId: string, points: number, reason: string) => Promise<void>;
 }
@@ -50,17 +51,38 @@ export const useCrmStore = create<CrmState>((set, get) => ({
     try {
       let query = supabase
         .from('customers')
-        .select('id, name, phone, address, email, cuit, notes, balance, created_at, company_id, loyalty_points, type, is_supplier')
+        .select('id, name, phone, address, email, cuit, notes, balance, created_at, company_id, loyalty_points, type, is_supplier, account_movements(amount, movement_type)')
         .eq('company_id', companyId);
 
       if (searchTerm) {
         query = query.or(`name.ilike.%${searchTerm}%,phone.ilike.%${searchTerm}%,cuit.ilike.%${searchTerm}%,email.ilike.%${searchTerm}%`);
       }
 
-      const { data, error } = await query.order('balance', { ascending: false });
-      
+      const { data, error } = await query;
       if (error) throw error;
-      set({ balances: (data as CustomerBalance[]) || [] });
+
+      let customers: CustomerBalance[] = (data as any[]) || [];
+
+      // Balance en vivo calculado desde account_movements anidado (una sola consulta,
+      // sin la segunda ida y vuelta a v_customer_balances).
+      customers = customers.map((c) => {
+        const movements = (c as any).account_movements ?? [];
+        const totalDebt = movements
+          .filter((m: any) => m.movement_type === 'CARGO')
+          .reduce((sum: number, m: any) => sum + Number(m.amount ?? 0), 0);
+        const totalPaid = movements
+          .filter((m: any) => m.movement_type === 'PAGO')
+          .reduce((sum: number, m: any) => sum + Number(m.amount ?? 0), 0);
+        return { ...c, balance: totalDebt - totalPaid };
+      });
+
+      // Ordenar por el balance vivo calculado
+      customers.sort((a, b) => (b.balance ?? 0) - (a.balance ?? 0));
+
+      // Aplicar límite en JS (Supabase ya no lo hace)
+      customers = customers.slice(0, 50);
+
+      set({ balances: customers });
     } catch (error) {
       console.error('[CRM Store] Error al obtener clientes:', error);
       set({ balances: [] });
@@ -111,6 +133,16 @@ export const useCrmStore = create<CrmState>((set, get) => ({
 
   deleteCustomer: async (id) => {
     try {
+      // Limpiar movimientos asociados antes de borrar el cliente (evita registros huérfanos)
+      const { error: movementsError } = await supabase
+        .from('account_movements')
+        .delete()
+        .eq('customer_id', id);
+      if (movementsError) {
+        console.error('[CRM Store] Error eliminando movimientos:', movementsError);
+        throw new Error(movementsError.message);
+      }
+
       const { error } = await supabase.from('customers').delete().eq('id', id);
       if (error) {
         console.error('[CRM Store] Error eliminando cliente:', error);
@@ -126,6 +158,33 @@ export const useCrmStore = create<CrmState>((set, get) => ({
     }
   },
 
+  // Refresco quirúrgico: tras una mutación que cambia solo el balance de UN cliente
+  // (movimiento CARGO/PAGO), se lee 1 fila de la vista en vivo y se parchea el
+  // array local + re-ordena — sin re-bajar toda la lista de clientes (antes:
+  // fetchBalances() completo = 2 consultas + re-ordenamiento por cada movimiento).
+  refreshCustomer: async (id: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('v_customer_balances')
+        .select('customer_id, current_balance')
+        .eq('customer_id', id);
+      if (error) throw error;
+
+      set((state) => {
+        const target = data?.[0];
+        const liveBalance = target != null ? Number(target.current_balance ?? 0) : 0;
+        return {
+          balances: state.balances
+            .map((c) => (c.id === id ? { ...c, balance: liveBalance } : c))
+            .sort((a, b) => (b.balance ?? 0) - (a.balance ?? 0)),
+        };
+      });
+    } catch (error) {
+      console.error('[CRM Store] No se pudo refrescar el balance del cliente:', error);
+      // No lanza: la mutación (movimiento/puntos) ya quedó guardada en la base.
+    }
+  },
+
   addMovement: async (movement) => {
     try {
       const companyId = useTenantStore.getState().activeCompanyId;
@@ -138,7 +197,7 @@ export const useCrmStore = create<CrmState>((set, get) => ({
         throw new Error(error.message);
       }
 
-      await get().fetchBalances();
+      await get().refreshCustomer(movement.customer_id);
       return true;
     } catch (error) { 
       console.error('[CRM Store] Falla general en movimiento financiero:', error);
@@ -157,7 +216,8 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       console.error('[CRM Store] Error otorgando puntos:', error.message);
       throw new Error(error.message);
     }
-    await get().fetchBalances();
+    // Puntos no alteran el balance: se refresca la fila local sin re-bajar la lista
+    await get().refreshCustomer(customerId);
   },
 
   redeemLoyaltyPoints: async (customerId: string, points: number, reason: string) => {
@@ -170,7 +230,8 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       console.error('[CRM Store] Error canjeando puntos:', error.message);
       throw new Error(error.message);
     }
-    await get().fetchBalances();
+    // Puntos no alteran el balance: se refresca la fila local sin re-bajar la lista
+    await get().refreshCustomer(customerId);
   },
 }));
 

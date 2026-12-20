@@ -118,7 +118,7 @@ export function Receipt({
                 <h2 className="text-[22px] font-black uppercase leading-none tracking-[0.12em] text-amber-950">
                   Raíz Creativa
                 </h2>
-                <p className="mt-2 text-[10px] uppercase tracking-[0.24em] text-amber-800/70">
+                <p className="mt-1 text-[10px] uppercase tracking-[0.2em] text-amber-800/70">
                   Taller de Impresión 3D · Sublimación
                 </p>
               </div>

@@ -19,6 +19,7 @@ export interface Transaction {
   status?: string;
   notes?: string;
   company_id?: string;
+  customer_id?: string;
 }
 
 interface TreasuryState {

@@ -35,6 +35,7 @@ import {
   BookOpen,
   Globe,
   Receipt,
+  PiggyBank,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -60,7 +61,7 @@ const getModuleForPath = (path: string) => {
   if (path.includes('3d') || path === '/filamentos') return 'printjobs';
   if (path === '/inbox' || path === '/clientes' || path === '/cuentas-corrientes') return 'crm';
   if (path === '/inventario' || path === '/proveedores') return 'inventory';
-  if (path === '/tesoreria' || path === '/finanzas' || path === '/rentabilidad' || path === '/calculadora') return 'finance';
+  if (path === '/tesoreria' || path === '/finanzas' || path === '/economico' || path === '/rentabilidad' || path === '/calculadora') return 'finance';
   if (path === '/piezas') return 'pieces';
   return null;
 };
@@ -127,6 +128,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
     routes: [
       { path: '/tesoreria', label: 'Tesorería', icon: Landmark },
       { path: '/finanzas', label: 'Centro Financiero', icon: BarChart3 },
+      { path: '/economico', label: 'Centro Económico', icon: PiggyBank, highlight: 'emerald' },
       { path: '/rentabilidad', label: 'Rentabilidad', icon: TrendingUp },
       { path: '/cotizador', label: 'Presupuestos B2B', icon: FileText, highlight: 'indigo' },
       { path: '/calculadora', label: 'Calculadora de Costos', icon: Calculator, highlight: 'indigo' },

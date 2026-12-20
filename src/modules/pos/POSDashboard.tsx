@@ -339,6 +339,12 @@ export const POSDashboard = () => {
     try {
       await processSale(selectedCustomer || null, cart as unknown as CatalogCartItem[], grandTotal);
 
+      // Sumar puntos de fidelidad: 1 punto por unidad monetaria (ej. $1000 = 1000 puntos)
+      const loyaltyPoints = Math.round(grandTotal);
+      if (selectedCustomer && loyaltyPoints > 0) {
+        await get().awardLoyaltyPoints(selectedCustomer, loyaltyPoints, `Venta POS - ${cart.length} artículos`);
+      }
+
       const hasCtaCte = payments.some(p => {
         const m = paymentMethods.find(pm => pm.id === p.method_id);
         return m && (m.name.toLowerCase().includes('cuenta') || m.name.toLowerCase().includes('ctacte') || m.name.toLowerCase().includes('corriente'));
