@@ -84,8 +84,8 @@ export const OrderCard = ({ order: initialOrder, onDelete }: { order: any; onDel
     if (!isConfirmed) return;
 
     // Llamar al onDelete prop que viene del padre (dashboard)
-    if (props.onDelete) {
-      await props.onDelete(order.id);
+    if (onDelete) {
+      await onDelete(order.id);
     }
   };
 
