@@ -1,8 +1,8 @@
 import { memo } from "react";
-import { useFieldArray, useController } from "react-hook-form";
+import { useFieldArray } from "react-hook-form";
 import { Plus } from "lucide-react";
 import type { OrderFormValues } from "../schemas/orderSchema";
-import type { Product } from "../../../shared/types/database.types";
+import type { Product } from "../../../store/useCatalogStore";
 
 interface OrderItemsProps {
   control: ReturnType<typeof import("react-hook-form").useForm<OrderFormValues>>["control"];

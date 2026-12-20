@@ -1,20 +1,15 @@
 import { memo } from "react";
-import { useState } from "react";
-import Swal from "sweetalert2";
-import type { OrderFormValues } from "../schemas/orderSchema";
 
 interface OrderActionsProps {
-  onSubmit: (data: OrderFormValues) => Promise<void>;
   onClose: () => void;
   isSubmitting: boolean;
+  onSubmit: (data: any) => Promise<void>;
   setIsSubmitting: (v: boolean) => void;
 }
 
 export const OrderActions = memo(function OrderActions({
-  onSubmit,
   onClose,
   isSubmitting,
-  setIsSubmitting,
 }: OrderActionsProps) {
   return (
     <footer className="p-8 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky bottom-0 z-20">

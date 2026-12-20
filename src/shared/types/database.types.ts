@@ -587,6 +587,57 @@ export type Database = {
           },
         ]
       }
+      customer_interactions: {
+        Row: {
+          id: string
+          customer_id: string
+          company_id: string
+          channel: string
+          direction: string
+          content: string
+          read: boolean
+          metadata: Json | null
+          created_at: string | null
+        }
+        Insert: {
+          id?: string
+          customer_id: string
+          company_id: string
+          channel: string
+          direction: string
+          content: string
+          read?: boolean
+          metadata?: Json | null
+          created_at?: string | null
+        }
+        Update: {
+          id?: string
+          customer_id?: string
+          company_id?: string
+          channel?: string
+          direction?: string
+          content?: string
+          read?: boolean
+          metadata?: Json | null
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_interactions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_interactions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deals: {
         Row: {
           client_id: string | null

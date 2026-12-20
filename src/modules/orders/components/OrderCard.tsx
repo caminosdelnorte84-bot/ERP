@@ -12,7 +12,7 @@ const STATUS_COLORS: Record<string, string> = {
   'CANCELADO': 'bg-rose-100 text-rose-700 border-rose-200',
 };
 
-export const OrderCard = ({ order: initialOrder }: any) => {
+export const OrderCard = ({ order: initialOrder, onDelete }: { order: any; onDelete?: (id: string) => void }) => {
   const [order, setOrder] = useState(initialOrder);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
