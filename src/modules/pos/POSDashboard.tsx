@@ -49,8 +49,8 @@ interface PaymentEntry {
 
 const STOCK_THRESHOLDS = { low: 5, critical: 2 } as const;
 
-const HOLD_KEY = 'pos_held_cart';
-const RECENT_KEY = 'pos_recent_sales';
+const companyId = useTenantStore.getState().activeCompanyId; const HOLD_KEY = `pos_held_cart_${companyId}`;
+const RECENT_KEY = `pos_recent_sales_${companyId}`;
 
 function getStockColor(qty: number) {
   if (qty <= STOCK_THRESHOLDS.critical) return { bg: 'bg-danger/10 dark:bg-danger/20', text: 'text-danger', ring: 'ring-danger/30' };
@@ -94,7 +94,7 @@ function saveRecentSale(sale: RecentSale) {
 
 export const POSDashboard = () => {
   const { products, inventory, customers, paymentMethods, fetchAllCatalogs, processSale, isLoading } = useCatalogStore();
-  const { addMovement } = useCrmStore();
+  const { addMovement, awardLoyaltyPoints } = useCrmStore();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -342,7 +342,7 @@ export const POSDashboard = () => {
       // Sumar puntos de fidelidad: 1 punto por unidad monetaria (ej. $1000 = 1000 puntos)
       const loyaltyPoints = Math.round(grandTotal);
       if (selectedCustomer && loyaltyPoints > 0) {
-        await get().awardLoyaltyPoints(selectedCustomer, loyaltyPoints, `Venta POS - ${cart.length} artículos`);
+        awardLoyaltyPoints(selectedCustomer, loyaltyPoints, `Venta POS - ${cart.length} artículos`);
       }
 
       const hasCtaCte = payments.some(p => {
