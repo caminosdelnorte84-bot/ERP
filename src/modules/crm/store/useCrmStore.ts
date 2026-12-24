@@ -197,7 +197,7 @@ export const useCrmStore = create<CrmState>((set, get) => ({
         throw new Error(error.message);
       }
 
-      await get().refreshCustomer(movement.customer_id);
+      await get().refreshCustomer(movement.customer_id ?? '');
       return true;
     } catch (error) { 
       console.error('[CRM Store] Falla general en movimiento financiero:', error);
@@ -240,3 +240,4 @@ useTenantStore.subscribe((state, prev) => {
     useCrmStore.setState({ balances: [], isLoading: false });
   }
 });
+

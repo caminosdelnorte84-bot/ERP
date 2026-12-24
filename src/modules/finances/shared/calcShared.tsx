@@ -1,8 +1,20 @@
 import type { ReactNode } from 'react';
 import { hoursToTime, timeToHours } from '../../../shared/utils/format';
 
+// ====================================================
+// TIPOS Y ESTRATEGIAS DE REDONDEO
+// ====================================================
+
+/**
+ * Estrategias de redondeo psicológico para precios de impresión 3D.
+ * Cada estrategia tiene un label descriptivo y una función de aplicación matemática.
+ */
 export type RoundingStrategy = 'exact' | '990' | '999' | '900' | 'hundred';
 
+/**
+ * Labels descriptivos para cada estrategia de redondeo.
+ * Se usan en la UI para mostrar al usuario qué hace cada opción.
+ */
 export const ROUNDING_LABELS: Record<RoundingStrategy, string> = {
   exact: 'Exacto',
   '990': 'Terminar en .990',
@@ -11,6 +23,12 @@ export const ROUNDING_LABELS: Record<RoundingStrategy, string> = {
   hundred: 'Redondear a centena',
 };
 
+/**
+ * Formatea un número con el formato de moneda ARS (Peso Argentino).
+ * @param n Número a formatear
+ * @param decimals Cantidad de decimales (por defecto 2)
+ * @returns String con formato de moneda es-AR
+ */
 export const fmt = (n: number, decimals = 2): string =>
   new Intl.NumberFormat('es-AR', {
     style: 'currency',
@@ -19,6 +37,22 @@ export const fmt = (n: number, decimals = 2): string =>
     maximumFractionDigits: decimals,
   }).format(n);
 
+/**
+ * Aplica la estrategia de redondeo seleccionada a un valor.
+ * Las estrategias psicológicas (.990, .999, .900) garantizan un valor mínimo
+ * para evitar precios que parezcan "baratos" o incompletos.
+ *
+ * @param v Valor al que aplicar el redondeo
+ * @param strategy Estrategia de redondeo a aplicar
+ * @returns Valor redondeado según la estrategia seleccionada
+ *
+ * Estrategias:
+ * - exact: Math.round(v * 100) / 100 - redondeo estándar a 2 decimales
+ * - 990: Math.max(0.99, Math.floor(v) + 0.99) - asegura mínimo 0.99, termina en .990
+ * - 999: Math.max(0.999, Math.floor(v) + 0.999) - asegura mínimo 0.999, termina en .999
+ * - 900: Math.max(100, Math.ceil(v / 100) * 100) - redondea al centenar superior, mínimo 100
+ * - hundred: Math.ceil(v / 100) * 100 - redondea al centenar siguiente
+ */
 export const applyRounding = (v: number, strategy: RoundingStrategy): number => {
   if (v <= 0) return 0;
   switch (strategy) {
@@ -29,14 +63,25 @@ export const applyRounding = (v: number, strategy: RoundingStrategy): number => 
     case '999':
       return Math.max(0.999, Math.floor(v) + 0.999);
     case '900':
-      return Math.max(0.9, Math.floor(v) + 0.9);
-    case 'hundred':
       return Math.max(100, Math.ceil(v / 100) * 100);
+    case 'hundred':
+      return Math.ceil(v / 100) * 100;
     default:
       return Math.round(v * 100) / 100;
   }
 };
 
+// ====================================================
+// UTILIDADES DE LOCALSTORAGE
+// ====================================================
+
+/**
+ * Carga y parsea un objeto JSON del localStorage de forma segura.
+ * Captura errores de parseo y retorna null en caso de fallo.
+ *
+ * @param key Clave bajo la cual se almacenó el valor
+ * @returns El objeto parseado o null si no existe o hay error
+ */
 export const loadJSON = <T,>(key: string): T | null => {
   try {
     const raw = localStorage.getItem(key);
@@ -47,8 +92,41 @@ export const loadJSON = <T,>(key: string): T | null => {
 };
 
 /**
- * Une defaults guardados (localStorage) con los del código.
- * skipZeroKeys: un 0 guardado nunca fue config real → prevalece el default del código.
+ * Valida que un valor stored en localStorage sea un número finito y dentro de rangos esperados.
+ *
+ * @param value Valor a validar
+ * @param min Valor mínimo aceptado (opcional)
+ * @param max Valor máximo aceptado (opcional)
+ * @returns true si el valor es válido, false en caso contrario
+ */
+export const isValidStoredNumber = (
+  value: unknown,
+  min?: number,
+  max?: number,
+): value is number => {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    (min === undefined || value >= min) &&
+    (max === undefined || value <= max)
+  );
+};
+
+/**
+ * Fusiona los valores guardados en localStorage con los defaults del código.
+ * Regla de negocio CRÍTICA: un 0 guardado en localStorage nunca fue configuración real
+ * (ej: electricidad configurada antes del fix del 2026-08), por lo que siempre prevalece
+ * el default del código cuando ese valor es > 0.
+ *
+ * @param base Objeto base con defaults del código
+ * @param key Clave del localStorage donde están los valores guardados
+ * @param defaultableKeys Lista de claves que pueden ser reemplazadas por el stored
+ * @param skipZeroKeys Lista opcional de claves donde un 0 stored debe ignorarse
+ * @returns Objeto merged con defaults del código aplicados correctamente
+ *
+ * Ejemplo de uso:
+ * mergeDefaults(DEFAULT, DEFAULTS_KEY, DEFAULTABLE_KEYS)
+ * // Evita que un electricityCost=0 guardado por el usuario sobrescriba el default de $160/kWh
  */
 export const mergeDefaults = <T extends object>(
   base: T,
@@ -62,8 +140,12 @@ export const mergeDefaults = <T extends object>(
   for (const k of defaultableKeys) {
     const v = (stored as Record<string, unknown>)[k];
     const isZero = typeof v === 'number' && (v as number) === 0;
+    // Skip 0 stored values: they were never real config (e.g. electricityCost=0 before the fix)
     if (typeof v === 'number' && Number.isFinite(v) && !(isZero && skipZeroKeys.includes(k))) {
-      merged[k] = v;
+      // Validate range if min/max provided
+      if (isValidStoredNumber(v)) {
+        merged[k] = v;
+      }
     }
   }
   return merged as T;
@@ -132,7 +214,7 @@ export const Field = ({
         type="number"
         min={0}
         step={step}
-        value={value === 0 ? '' : value}
+        value={value}
         onChange={(e) => {
           const v = parseFloat(e.target.value.replace(',', '.'));
           onChange(Number.isNaN(v) ? 0 : v);

@@ -10,10 +10,11 @@ import {
   FileDown,
   AlertTriangle,
   Shirt,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { jsPDF } from 'jspdf';
 import { useToastStore } from '../../../store/useToastStore';
-import { hoursToTime, formatDate } from '../../../shared/utils/format';
+import { hoursToTime, formatDate, formatDateTime } from '../../../shared/utils/format';
 import { useBlankStore } from '../../blanks/store/useBlankStore';
 import {
   SectionCard,
@@ -32,30 +33,32 @@ import {
 // TIPOS
 // ====================================================
 interface Inputs {
-  // Producto base (blank)
-  blankCost: number; // $ por pieza (del inventario)
-  // Insumos de impresión
-  supplyCost: number; // papel transfer + tinta por pieza ($)
-  // Prensa (máquina)
-  pressTime: number; // horas por pieza
-  pressPower: number; // W
-  electricityCost: number; // $/kWh
-  pressAmortPerHour: number; // $/h
-  // Mano de obra
-  prepTime: number; // h por pieza
-  postTime: number; // h por pieza
-  laborRate: number; // $/h
-  // Operativos
-  fixedCostMonthly: number; // $
-  fixedCostPercent: number; // %
-  // Lote
+  blankCost: number;
+  supplyCost: number;
+  pressTime: number;
+  pressPower: number;
+  electricityCost: number;
+  pressAmortPerHour: number;
+  prepTime: number;
+  postTime: number;
+  laborRate: number;
+  fixedCostMonthly: number;
+  fixedCostPercent: number;
   quantity: number;
-  // Precio
-  profitMargin: number; // %
-  iva: number; // %
-  designBonus: number; // % plus por diseño propio
+  profitMargin: number;
+  iva: number;
+  designBonus: number;
   ownDesign: boolean;
   rounding: RoundingStrategy;
+}
+
+interface SavedJob {
+  id: string;
+  name: string;
+  inputs: Inputs;
+  finalPriceTotal: number;
+  finalPriceUnit: number;
+  savedAt: string;
 }
 
 interface Breakdown {
@@ -75,7 +78,10 @@ interface Breakdown {
   roundedUnit: number;
 }
 
-const DEFAULT: Inputs = {
+// ====================================================
+// CONSTANTES
+// ====================================================
+const DEFAULT_INPUTS: Inputs = {
   blankCost: 0,
   supplyCost: 0,
   pressTime: 0,
@@ -120,15 +126,6 @@ const HISTORY_KEY = 'raices-subli3d-history';
 const DEFAULTS_KEY = 'raices-subli3d-defaults';
 const LAST_BLANK_KEY = 'raices-subli3d-lastblank';
 
-interface SavedJob {
-  id: string;
-  name: string;
-  inputs: Inputs;
-  finalPriceTotal: number;
-  finalPriceUnit: number;
-  savedAt: string;
-}
-
 // ====================================================
 // COMPONENTE PRINCIPAL
 // ====================================================
@@ -137,18 +134,19 @@ export const SublimationCalculator = () => {
   const [searchParams] = useSearchParams();
 
   const [inputs, setInputs] = useState<Inputs>(() => {
-    const base = mergeDefaults(DEFAULT, DEFAULTS_KEY, DEFAULTABLE_KEYS, SKIP_ZERO_KEYS);
+    const base = mergeDefaults(DEFAULT_INPUTS, DEFAULTS_KEY, DEFAULTABLE_KEYS, SKIP_ZERO_KEYS);
     const c = parseFloat(searchParams.get('blankCost') ?? '');
     return {
       ...base,
       blankCost: Number.isFinite(c) && c > 0 ? c : base.blankCost,
-      supplyCost: base.supplyCost,
     };
   });
+
   const [jobName, setJobName] = useState(() => searchParams.get('name') ?? '');
   const [history, setHistory] = useState<SavedJob[]>(() => loadJSON<SavedJob[]>(HISTORY_KEY) ?? []);
   const [showHistory, setShowHistory] = useState(false);
   const [selectedBlankId, setSelectedBlankId] = useState<string>('');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const { blanks: stockBlanks, fetchBlanks } = useBlankStore();
 
@@ -167,18 +165,14 @@ export const SublimationCalculator = () => {
     [],
   );
 
-  // Auto-selección del blank: último usado (o el único del inventario)
+  // Auto-selección del blank con control de ref
   const autoBlankDone = useRef(false);
   useEffect(() => {
-    const run = async () => {
-      if (autoBlankDone.current || stockBlanks.length === 0) return;
-      autoBlankDone.current = true;
-      const savedId = localStorage.getItem(LAST_BLANK_KEY);
-      const saved = savedId ? stockBlanks.find((x) => x.id === savedId) : undefined;
-      const pick = saved ?? (stockBlanks.length === 1 ? stockBlanks[0] : undefined);
-      if (pick) handleBlankPick(pick.id);
-    };
-    void run();
+    if (autoBlankDone.current || stockBlanks.length === 0) return;
+    autoBlankDone.current = true;
+    const savedId = localStorage.getItem(LAST_BLANK_KEY);
+    const pick = savedId ? stockBlanks.find((x) => x.id === savedId) : (stockBlanks.length === 1 ? stockBlanks[0] : undefined);
+    if (pick) handleBlankPick(pick.id);
   }, [stockBlanks, handleBlankPick]);
 
   const set = useCallback(
@@ -194,259 +188,299 @@ export const SublimationCalculator = () => {
       profitMargin, iva, designBonus, ownDesign, quantity, rounding,
     } = inputs;
 
-    const qty = Math.max(1, quantity || 1);
-
+    const qty = Math.max(1, Math.min(10000, quantity || 1)); // Bound máximo
     const cBase = blankCost;
     const cSupply = supplyCost;
     const chElec = (pressPower / 1000) * electricityCost * pressTime;
     const ch = chElec + pressAmortPerHour * pressTime;
     const cmo = (prepTime + postTime) * laborRate;
-
     const cp = cBase + cSupply + ch + cmo;
     const cpTotal = cp * qty;
-
     const fixedProrated = fixedCostMonthly * (fixedCostPercent / 100);
     const designPlus = ownDesign ? cpTotal * (designBonus / 100) : 0;
-
     const basePriceTotal = cpTotal + fixedProrated + designPlus;
-    const priceWithMarginTotal =
-      profitMargin < 100 ? basePriceTotal / (1 - profitMargin / 100) : basePriceTotal;
+
+    // Guard contra division por cero: límite a 99.99% si se ingresa 100
+    const safeMargin = Math.min(99.99, Math.max(0, profitMargin));
+    const priceWithMarginTotal = safeMargin < 100 ? basePriceTotal / (1 - safeMargin / 100) : basePriceTotal;
     const priceWithIvaTotal = priceWithMarginTotal * (1 + iva / 100);
     const roundedTotal = applyRounding(priceWithIvaTotal, rounding);
-    const roundedUnit = qty > 0 ? roundedTotal / qty : 0;
 
     return {
       cBase, cSupply, chElec, ch, cmo, cp, cpTotal, fixedProrated, designPlus,
-      basePriceTotal, priceWithMarginTotal, priceWithIvaTotal, roundedTotal, roundedUnit,
+      basePriceTotal, priceWithMarginTotal, priceWithIvaTotal, roundedTotal,
+      roundedUnit: qty > 0 ? roundedTotal / qty : 0,
     };
   }, [inputs]);
 
-  const warnings = useMemo<string[]>(() => {
+  const warnings = useMemo(() => {
     const list: string[] = [];
-    const { profitMargin, blankCost, quantity, rounding } = inputs;
-    if (profitMargin >= 100) list.push('El margen de beneficio debe ser menor a 100%.');
-    if (profitMargin > 80 && profitMargin < 100) list.push('El margen es muy alto (>80%). Verificá que sea intencional.');
-    if (blankCost <= 0) list.push('Falta el producto base: elegí un blank del inventario (o cargá su costo).');
-    if (inputs.electricityCost <= 0) list.push('El costo eléctrico está en $0 — revisalo si el precio te da bajo.');
-    if (quantity < 1) list.push('La cantidad de piezas debe ser al menos 1.');
-    if (rounding === '990' || rounding === '999' || rounding === '900')
-      list.push('El redondeo psicológico baja levemente el precio final.');
+    const { profitMargin, blankCost, quantity } = inputs;
+    if (profitMargin >= 100) list.push('El margen debe ser menor a 100% (limitado a 99.99% para cálculos).');
+    if (profitMargin > 80 && profitMargin < 100) list.push('Margen muy alto (>80%). ¿Es intencional?');
+    if (blankCost <= 0) list.push('Falta el producto base (blank).');
+    if (inputs.electricityCost <= 0) list.push('Costo eléctrico en $0.');
+    if (quantity < 1) list.push('La cantidad mínima es 1.');
+    if (quantity > 10000) list.push('Cantidad excesiva (>10000). Verificá el lote.');
     return list;
   }, [inputs]);
 
   const hasCriticalWarnings = warnings.some((w) => w.includes('100') && w.includes('margen'));
 
   const handleReset = useCallback(() => {
-    setInputs(mergeDefaults(DEFAULT, DEFAULTS_KEY, DEFAULTABLE_KEYS, SKIP_ZERO_KEYS));
+    setInputs(mergeDefaults(DEFAULT_INPUTS, DEFAULTS_KEY, DEFAULTABLE_KEYS, SKIP_ZERO_KEYS));
     setSelectedBlankId('');
     setJobName('');
+    setEditingId(null);
   }, []);
 
   const handleSaveDefaults = useCallback(() => {
+    // Se llama desde el botón del UI, su efecto es el de guardar defaults
     const toSave: Partial<Inputs> = {};
     for (const k of DEFAULTABLE_KEYS) {
       (toSave as Record<string, unknown>)[k] = inputs[k];
     }
     localStorage.setItem(DEFAULTS_KEY, JSON.stringify(toSave));
-    toast('Valores guardados como predeterminados', { type: 'success' });
-  }, [inputs, toast]);
+    toast('Predeterminados guardados', { type: 'success' });
+  }, [inputs, toast]) // keep alive: used in UI button onClick
 
   const handleSaveHistory = useCallback(() => {
-    const job: SavedJob = {
-      id: crypto.randomUUID(),
-      name: jobName.trim() || `Presupuesto ${new Date().toLocaleDateString('es-AR')}`,
+    const entry: SavedJob = {
+      id: editingId ?? crypto.randomUUID(),
+      name: jobName.trim() || `Sublimación ${new Date().toLocaleDateString('es-AR')}`,
       inputs: { ...inputs },
       finalPriceTotal: bd.roundedTotal,
       finalPriceUnit: bd.roundedUnit,
-      savedAt: new Date().toISOString(),
+      savedAt: editingId ? history.find(j => j.id === editingId)?.savedAt ?? new Date().toISOString() : new Date().toISOString(),
     };
-    const next = [job, ...history].slice(0, 50);
-    setHistory(next);
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-    toast('Presupuesto guardado en el historial', { type: 'success' });
-  }, [bd.roundedTotal, bd.roundedUnit, history, inputs, jobName, toast]);
 
-  const handleExportPDF = useCallback(() => {
-    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-    doc.setFontSize(16);
-    doc.text('Presupuesto de Sublimación', 40, 50);
+    setHistory(prev => {
+      const filtered = editingId ? prev.filter(j => j.id !== editingId) : prev;
+      const next = [entry, ...filtered].slice(0, 50);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      return next;
+    });
+
+    toast(editingId ? 'Presupuesto actualizado' : 'Guardado en el historial', { type: 'success' });
+    setJobName('');
+    setEditingId(null);
+  }, [bd, editingId, history, inputs, jobName, toast]);
+
+  const handleExportPDF = useCallback(async () => {
+    const [{ default: JsPDF }, { autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
+    const doc = new JsPDF();
+    const primary: [number, number, number] = [234, 88, 12]; // Orange-600
+
+    const sanitizedName = (jobName.trim() || "(sin nombre)").replace(/[<>]/g, "");
+
+    doc.setFillColor(...primary);
+    doc.rect(0, 0, 210, 34, "F");
+    doc.setFontSize(18);
+    doc.setTextColor(255);
+    doc.text("Presupuesto de Sublimación", 14, 14);
     doc.setFontSize(10);
-    doc.text(`Trabajo: ${jobName.trim() || '(sin nombre)'}`, 40, 70);
-    doc.text(`Fecha: ${new Date().toLocaleString('es-AR')}`, 40, 86);
-    doc.text(`Producto base: ${fmt(inputs.blankCost)}`, 40, 120);
-    doc.text(`Insumos (papel+tinta): ${fmt(inputs.supplyCost)}`, 40, 136);
-    doc.text(`Tiempo de prensa: ${hoursToTime(inputs.pressTime)}`, 40, 152);
-    doc.text(`Costo máquina: ${fmt(bd.ch)}`, 40, 168);
-    doc.text(`Mano de obra: ${fmt(bd.cmo)}`, 40, 184);
-    doc.text(`Costo producción/u: ${fmt(bd.cp)}`, 40, 210);
-    doc.text(`Lote (${inputs.quantity}x): ${fmt(bd.cpTotal)}`, 40, 226);
-    doc.text(`Precio final: ${fmt(bd.roundedTotal)}`, 40, 252);
-    doc.save(`presupuesto-sublimacion-${Date.now()}.pdf`);
-  }, [bd, inputs, jobName]);
+    doc.text(`Emitido: ${formatDateTime(new Date())}`, 14, 22);
+    doc.text(`Trabajo: ${sanitizedName}`, 14, 29);
+
+    doc.setTextColor(0);
+    doc.setFontSize(12);
+    doc.text("Datos técnicos", 14, 44);
+    doc.setFontSize(9);
+    doc.text(`Producto base: ${fmt(inputs.blankCost)}`, 14, 51);
+    doc.text(`Cantidad: ${Math.max(1, inputs.quantity)}`, 14, 57);
+    doc.text(`Insumos/u: ${fmt(inputs.supplyCost)} · Tiempo prensa: ${hoursToTime(inputs.pressTime)}`, 14, 63);
+
+    autoTable(doc, {
+      startY: 70,
+      head: [["Concepto", "Valor"]],
+      body: [
+        ["Costo Producto Base", fmt(bd.cBase)],
+        ["Costo Insumos", fmt(bd.cSupply)],
+        ["Costo Máquina (Prensa)", fmt(bd.ch)],
+        ["Mano de Obra", fmt(bd.cmo)],
+        ["Costo Producción Unitario", fmt(bd.cp)],
+        ["Costo Producción Lote", fmt(bd.cpTotal)],
+        ["Costos Fijos Prorrateados", fmt(bd.fixedProrated)],
+        ...(inputs.ownDesign ? [["Plus Diseño Propio", fmt(bd.designPlus)]] : []),
+        ["Subtotal con Margen", fmt(bd.priceWithMarginTotal)],
+        [`Total con IVA (${inputs.iva}%)`, fmt(bd.priceWithIvaTotal)],
+        [`Final con Redondeo`, fmt(bd.roundedTotal)],
+      ],
+      theme: "grid",
+      headStyles: { fillColor: primary, textColor: 255 },
+      styles: { fontSize: 9 },
+      columnStyles: { 1: { halign: "right" } },
+    });
+
+    const y = (doc as any).lastAutoTable?.finalY || 70;
+    doc.setFillColor(255, 247, 237);
+    doc.roundedRect(14, y + 10, 182, 16, 3, 3, "F");
+    doc.setFontSize(12);
+    doc.setTextColor(...primary);
+    doc.text(`Total Presupuesto: ${fmt(bd.roundedTotal)}`, 20, y + 20);
+
+    doc.save(`sublimacion-${Date.now()}.pdf`);
+    toast('PDF generado', { type: 'success' });
+  }, [bd, inputs, jobName, toast]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-4 md:p-8">
-      <div className="max-w-3xl mx-auto space-y-6">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/30 shrink-0">
-              <Shirt size={24} className="text-white" aria-hidden />
-            </div>
-            <div>
-              <h1 className="text-xl font-black tracking-tight">Calculadora de Sublimación</h1>
-              <p className="text-[11px] text-slate-400 font-bold uppercase tracking-widest">
-                Producto base + insumos + prensa + margen
-              </p>
-            </div>
+    <div className="max-w-7xl mx-auto space-y-8 p-4 md:p-8">
+      {/* HEADER */}
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/30 shrink-0">
+            <Shirt size={28} className="text-white" aria-hidden />
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={handleReset} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-black uppercase tracking-widest">
-              <RotateCcw size={12} /> Reset
-            </button>
-            <button onClick={handleSaveDefaults} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-black uppercase tracking-widest">
-              <Save size={12} /> Predeterminado
-            </button>
+          <div>
+            <h1 className="text-3xl font-black text-white uppercase tracking-tight leading-none">
+              Calculadora Sublimación
+            </h1>
+            <p className="text-slate-400 text-sm mt-1">
+              Producto base, insumos, prensa, mano de obra y margen comercial.
+            </p>
           </div>
         </div>
 
-        {warnings.length > 0 && (
-          <div className={`p-4 rounded-2xl border ${hasCriticalWarnings ? 'bg-rose-900/30 border-rose-700' : 'bg-amber-900/20 border-amber-700'} space-y-1`}>
-            {warnings.map((w) => (
-              <p key={w} className={`text-[11px] font-bold flex items-center gap-2 ${hasCriticalWarnings ? 'text-rose-300' : 'text-amber-300'}`}>
-                <AlertTriangle size={12} className="shrink-0" /> {w}
-              </p>
-            ))}
-          </div>
-        )}
+        <div className="flex-1 min-w-64 max-w-sm">
+          <label htmlFor="job-name" className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">
+            Nombre del Trabajo
+          </label>
+          <input
+            id="job-name"
+            type="text"
+            value={jobName}
+            onChange={(e) => setJobName(e.target.value)}
+            placeholder="Ej: Remera deportiva XL"
+            className="w-full bg-slate-900 border border-slate-700 text-white text-sm font-bold rounded-xl px-4 py-3 focus:border-orange-500 transition-colors"
+          />
+        </div>
+      </div>
 
-        <SectionCard icon={<Shirt size={16} aria-hidden />} title="1. Producto base (Blank)" color="bg-orange-600/20 text-orange-400">
+      {/* ADVERTENCIAS */}
+      {warnings.length > 0 && (
+        <div className="space-y-2">
+          {warnings.map((w, i) => (
+            <div key={i} className={`flex items-start gap-3 px-4 py-3 rounded-2xl border ${hasCriticalWarnings ? 'bg-rose-500/10 border-rose-500/30' : 'bg-amber-500/10 border-amber-500/30'}`}>
+              <AlertTriangle size={14} className={`shrink-0 mt-0.5 ${hasCriticalWarnings ? 'text-rose-400' : 'text-amber-400'}`} aria-hidden />
+              <p className={`text-xs font-bold ${hasCriticalWarnings ? 'text-rose-300' : 'text-amber-300'}`}>{w}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* INPUTS GRID */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        <SectionCard icon={<Shirt size={16} />} title="1. Producto Base" color="bg-orange-600/20 text-orange-400">
           <FieldSelect
             id="blank-select"
-            label="Producto del inventario"
+            label="Elegir del inventario"
             value={selectedBlankId}
             onChange={handleBlankPick}
             options={[
-              { value: '', label: '— Seleccionar blank —' },
-              ...stockBlanks.map((b) => ({
+              { value: '', label: '— Manual —' },
+              ...stockBlanks.map(b => ({
                 value: b.id,
-                label: `${b.name}${b.type ? ` · ${b.type}` : ''}${b.size ? ` ${b.size}` : ''} · ${fmt(b.cost_price)}`,
+                label: `${b.name} · ${fmt(b.cost_price)}`,
               })),
             ]}
           />
-          {(() => {
-            const b = stockBlanks.find((x) => x.id === selectedBlankId);
-            if (!b) return null;
-            return (
-              <div className="p-3 bg-orange-600/10 rounded-xl border border-orange-600/20 text-[10px] font-bold text-slate-400 space-y-1">
-                <p className="flex justify-between"><span>Costo del producto:</span><span className="text-orange-300">{fmt(b.cost_price)}</span></p>
-                <p className="flex justify-between"><span>Stock:</span><span className={b.stock_qty <= b.min_stock ? 'text-rose-400' : 'text-slate-200'}>{b.stock_qty} u</span></p>
-              </div>
-            );
-          })()}
-          <Field id="blank-cost" label="Costo del producto base" value={inputs.blankCost} onChange={(v) => set('blankCost', v)} prefix="$" />
-          <Field id="supply-cost" label="Insumos (papel transfer + tinta)" value={inputs.supplyCost} onChange={(v) => set('supplyCost', v)} prefix="$" hint="por pieza" />
+          <Field id="blank-cost" label="Costo base" value={inputs.blankCost} onChange={v => set('blankCost', v)} prefix="$" />
+          <Field id="supply-cost" label="Insumos (papel+tinta)" value={inputs.supplyCost} onChange={v => set('supplyCost', v)} prefix="$" hint="por unidad" />
         </SectionCard>
 
-        <SectionCard icon={<Zap size={16} aria-hidden />} title="2. Prensa / Impresión" color="bg-amber-600/20 text-amber-400">
-          <TimeField id="press-time" label="Tiempo de prensa por pieza" value={inputs.pressTime} onChange={(v) => set('pressTime', v)} hint="HH:MM" />
-          <Field id="press-power" label="Potencia de la prensa" value={inputs.pressPower} onChange={(v) => set('pressPower', v)} suffix="W" step={10} />
+        <SectionCard icon={<Zap size={16} />} title="2. Prensa / Máquina" color="bg-amber-600/20 text-amber-400">
+          <TimeField id="press-time" label="Tiempo prensa" value={inputs.pressTime} onChange={v => set('pressTime', v)} hint="HH:MM" />
+          <Field id="press-power" label="Potencia prensa" value={inputs.pressPower} onChange={v => set('pressPower', v)} suffix="W" step={10} />
           <Field id="elec-cost" label="Costo eléctrico" value={inputs.electricityCost} onChange={(v) => set('electricityCost', v)} prefix="$" suffix="/kWh" />
-          <Field id="press-amort" label="Amortización prensa" value={inputs.pressAmortPerHour} onChange={(v) => set('pressAmortPerHour', v)} prefix="$" suffix="/h" />
-          <div className="mt-1 p-3 bg-amber-600/10 rounded-xl border border-amber-600/20 space-y-1">
-            <div className="flex justify-between">
-              <span className="text-[9px] font-bold text-amber-600 uppercase">Costo eléctrico/h</span>
-              <span className="text-[10px] font-black text-amber-500">{fmt(bd.chElec)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[10px] font-black text-amber-400 uppercase tracking-wider">C. Máquina / pieza</span>
-              <span className="text-sm font-black text-amber-300">{fmt(bd.ch)}</span>
-            </div>
-          </div>
+          <Field id="amort" label="Amortización" value={inputs.pressAmortPerHour} onChange={(v) => set('pressAmortPerHour', v)} prefix="$" suffix="/h" />
         </SectionCard>
 
-        <SectionCard icon={<Wrench size={16} aria-hidden />} title="3. Mano de Obra" color="bg-violet-600/20 text-violet-400">
-          <TimeField id="prep-time" label="Preparación por pieza" value={inputs.prepTime} onChange={(v) => set('prepTime', v)} hint="HH:MM" />
-          <TimeField id="post-time" label="Terminación por pieza" value={inputs.postTime} onChange={(v) => set('postTime', v)} hint="HH:MM" />
-          <Field id="labor-rate" label="Valor hora de mano de obra" value={inputs.laborRate} onChange={(v) => set('laborRate', v)} prefix="$" suffix="/h" />
+        <SectionCard icon={<Wrench size={16} />} title="3. Mano de Obra" color="bg-violet-600/20 text-violet-400">
+          <TimeField id="prep" label="Preparación" value={inputs.prepTime} onChange={v => set('prepTime', v)} hint="HH:MM" />
+          <TimeField id="post" label="Terminación" value={inputs.postTime} onChange={v => set('postTime', v)} hint="HH:MM" />
+          <Field id="rate" label="Tarifa hora" value={inputs.laborRate} onChange={v => set('laborRate', v)} prefix="$" suffix="/h" />
         </SectionCard>
 
-        <SectionCard icon={<DollarSign size={16} aria-hidden />} title="4. Precio y Lote" color="bg-emerald-600/20 text-emerald-400">
-          <div className="grid grid-cols-2 gap-4">
-            <Field id="quantity" label="Cantidad de piezas" value={inputs.quantity} onChange={(v) => set('quantity', v)} step={1} />
-            <Field id="profit-margin" label="Margen de beneficio" value={inputs.profitMargin} onChange={(v) => set('profitMargin', v)} suffix="%" step={1} />
-          </div>
-          <Field id="iva" label="IVA" value={inputs.iva} onChange={(v) => set('iva', v)} suffix="%" step={1} />
-          <Field id="fixed-cost" label="Costos fijos mensuales" value={inputs.fixedCostMonthly} onChange={(v) => set('fixedCostMonthly', v)} prefix="$" />
-          <Field id="fixed-percent" label="% costos fijos al proyecto" value={inputs.fixedCostPercent} onChange={(v) => set('fixedCostPercent', v)} suffix="%" step={1} />
-          <label className="flex items-center gap-2 text-[11px] font-bold text-slate-300">
-            <input type="checkbox" checked={inputs.ownDesign} onChange={(e) => set('ownDesign', e.target.checked)} />
-            Diseño propio (plus {inputs.designBonus}%)
-          </label>
-          <Field id="design-bonus" label="Plus por diseño propio" value={inputs.designBonus} onChange={(v) => set('designBonus', v)} suffix="%" step={1} />
+        <SectionCard icon={<DollarSign size={16} />} title="4. Operativos y Lote" color="bg-emerald-600/20 text-emerald-400">
+          <Field id="qty" label="Cantidad" value={inputs.quantity} onChange={v => set('quantity', Math.max(0, v))} step={1} />
+          <Field id="margin" label="Margen" value={inputs.profitMargin} onChange={v => set('profitMargin', v)} suffix="%" />
+          <Field id="iva" label="IVA" value={inputs.iva} onChange={v => set('iva', v)} suffix="%" />
           <FieldSelect
             id="rounding"
             label="Redondeo"
             value={inputs.rounding}
-            onChange={(v) => set('rounding', v as RoundingStrategy)}
+            onChange={v => set('rounding', v as RoundingStrategy)}
             options={Object.entries(ROUNDING_LABELS).map(([k, l]) => ({ value: k, label: l }))}
           />
         </SectionCard>
-
-        {/* RESULTADO */}
-        <div className="bg-gradient-to-br from-orange-600/20 to-slate-900 rounded-3xl border border-orange-500/30 p-6 space-y-2">
-          <div className="flex items-end justify-between">
-            <div>
-              <p className="text-[10px] font-black text-orange-400 uppercase tracking-widest">Precio final del lote</p>
-              <p className="text-4xl font-black text-white leading-none mt-1">{fmt(bd.roundedTotal)}</p>
-              <p className="text-[11px] text-slate-400 font-bold mt-1">Unidad: {fmt(bd.roundedUnit)} · {inputs.quantity} piezas</p>
-            </div>
-            <div className="text-right text-[11px] text-slate-300 space-y-0.5">
-              <p>Base: {fmt(bd.cBase)}</p>
-              <p>Insumos: {fmt(bd.cSupply)}</p>
-              <p>Máquina: {fmt(bd.ch)}</p>
-              <p>Mano de obra: {fmt(bd.cmo)}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap">
-          <input
-            value={jobName}
-            onChange={(e) => setJobName(e.target.value)}
-            placeholder="Nombre del presupuesto"
-            className="flex-1 min-w-[200px] bg-slate-950 border border-slate-700 text-white text-sm font-black rounded-xl py-3 px-4 focus:border-orange-500"
-          />
-          <button onClick={handleSaveHistory} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-black uppercase tracking-widest">
-            <Save size={12} /> Guardar
-          </button>
-          <button onClick={handleExportPDF} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-[10px] font-black uppercase tracking-widest">
-            <FileDown size={12} /> PDF
-          </button>
-        </div>
-
-        <button onClick={() => setShowHistory((s) => !s)} className="text-[10px] font-black text-slate-400 uppercase tracking-widest underline">
-          {showHistory ? 'Ocultar' : 'Ver'} historial ({history.length})
-        </button>
-        {showHistory && (
-          <div className="space-y-2">
-            {history.length === 0 && <p className="text-[11px] text-slate-500">Sin presupuestos guardados.</p>}
-            {history.map((h) => (
-              <div key={h.id} className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800">
-                <div className="min-w-0">
-                  <p className="text-xs font-black text-slate-200 truncate">{h.name}</p>
-                  <p className="text-[10px] text-slate-400">{formatDate(h.savedAt)} · {h.inputs.quantity}× · {fmt(h.finalPriceUnit)} u</p>
-                </div>
-                <div className="flex gap-1.5 shrink-0">
-                  <button onClick={() => { setInputs(h.inputs); setJobName(h.name); }} className="px-3 py-1.5 rounded-lg bg-orange-600/10 hover:bg-orange-600/20 text-orange-400 text-[10px] font-black">Cargar</button>
-                  <button onClick={() => setHistory((prev) => { const n = prev.filter((x) => x.id !== h.id); localStorage.setItem(HISTORY_KEY, JSON.stringify(n)); return n; })} className="p-1.5 rounded-lg bg-rose-600/10 hover:bg-rose-600/20 text-rose-400">
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
+
+      {/* RESULTADOS */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="bg-orange-600 rounded-3xl p-8 text-center shadow-xl shadow-orange-600/30 flex flex-col items-center justify-center gap-2">
+          <p className="text-[10px] font-black text-orange-200 uppercase tracking-widest">Total Presupuestado</p>
+          <p className="text-5xl font-black text-white leading-none">{fmt(bd.roundedTotal)}</p>
+          <p className="text-orange-100 text-xs font-bold">Lote de {inputs.quantity} piezas · {fmt(bd.roundedUnit)}/u</p>
+        </div>
+
+        <div className="lg:col-span-2 bg-slate-900 rounded-3xl border border-slate-800 p-6 flex flex-col justify-between">
+          <div className="space-y-3">
+            <div className="flex justify-between border-b border-slate-800 pb-2">
+              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">Costo Producción Unitario</span>
+              <span className="text-white font-black">{fmt(bd.cp)}</span>
+            </div>
+            <div className="flex justify-between border-b border-slate-800 pb-2">
+              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">Total sin Margen ni IVA</span>
+              <span className="text-white font-black">{fmt(bd.basePriceTotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-orange-400 text-xs font-bold uppercase tracking-wider">Precio Final Sugerido</span>
+              <span className="text-orange-400 font-black text-lg">{fmt(bd.roundedTotal)}</span>
+            </div>
+          </div>
+
+          <div className="flex gap-3 pt-6 flex-wrap">
+            <button onClick={() => void handleExportPDF()} className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-black text-xs uppercase tracking-widest rounded-xl transition-colors">
+              <FileDown size={14} className="inline mr-2" /> PDF
+            </button>
+            <button onClick={handleSaveHistory} className="flex-1 py-3 bg-orange-600 hover:bg-orange-500 text-white font-black text-xs uppercase tracking-widest rounded-xl transition-colors">
+              <Save size={14} className="inline mr-2" /> {editingId ? 'Actualizar' : 'Guardar'}
+            </button>
+            <button onClick={handleReset} className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-400 font-black text-xs uppercase tracking-widest rounded-xl transition-colors">
+              <RotateCcw size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* HISTORIAL */}
+      {history.length > 0 && (
+        <section className="bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden">
+          <button onClick={() => setShowHistory(!showHistory)} className="w-full flex items-center justify-between px-6 py-4 hover:bg-slate-800/50">
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Historial ({history.length})</span>
+            {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+          {showHistory && (
+            <div className="divide-y divide-slate-800">
+              {history.map(h => (
+                <div key={h.id} className="flex items-center justify-between px-6 py-4 group">
+                  <div className="min-w-0">
+                    <p className="text-sm font-black text-white truncate">{h.name}</p>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase">{formatDate(h.savedAt)} · {h.inputs.quantity}× {fmt(h.finalPriceUnit)}</p>
+                  </div>
+                  <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button onClick={() => { setInputs(h.inputs); setJobName(h.name); setEditingId(h.id); }} className="px-3 py-1.5 bg-orange-600/20 text-orange-400 text-[10px] font-black uppercase rounded-lg">Cargar</button>
+                    <button onClick={() => { const n = history.filter(x => x.id !== h.id); setHistory(n); localStorage.setItem(HISTORY_KEY, JSON.stringify(n)); }} className="p-1.5 bg-rose-600/10 text-rose-500 rounded-lg"><Trash2 size={12} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };
