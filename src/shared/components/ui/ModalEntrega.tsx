@@ -8,6 +8,8 @@ interface PaymentOption {
   icon: typeof Banknote;
 }
 
+export type AccentColor = 'violet' | 'amber' | 'blue' | 'teal' | 'red';
+
 const PAYMENT_OPTIONS: PaymentOption[] = [
   { value: 'EFECTIVO', label: 'Efectivo', icon: Banknote },
   { value: 'TRANSFERENCIA', label: 'Transferencia', icon: ArrowRightLeft },
