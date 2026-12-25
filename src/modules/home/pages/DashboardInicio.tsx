@@ -248,7 +248,7 @@ const DashboardContent = memo(() => {
                 <span className="w-1 h-3 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
                 {group.label}
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {visibleItems.map((m) => {
                   const count = m.module ? prodCounts[m.path] : undefined;
                   return (
