@@ -128,7 +128,7 @@ const OrdersContent = memo(() => {
 
   const navigate = useNavigate();
 
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<SortField>('date');

@@ -3,10 +3,12 @@ import { Banknote, ArrowRightLeft, BookOpen, Truck, X, Check } from 'lucide-reac
 import { useToastStore } from '../../../store/useToastStore';
 
 interface PaymentOption {
-  value: string;
+  value: PaymentMethod;
   label: string;
   icon: typeof Banknote;
 }
+
+type PaymentMethod = 'EFECTIVO' | 'TRANSFERENCIA' | 'CTA_CTE';
 
 export type AccentColor = 'violet' | 'amber' | 'blue' | 'teal' | 'red';
 
@@ -23,13 +25,18 @@ export const ModalEntrega = ({
   accentColor = 'violet',
   specs = [],
 }: {
-  job: any;
+  job: { name: string; quantity: number };
   onClose: () => void;
-  onDeliver: (payment_method: string, total: number, customer: string | null) => Promise<void>;
+  onDeliver: (
+    payment_method: PaymentMethod,
+    total: number,
+    customer: string | null,
+  ) => Promise<{ remitoNumber: string }>;
+  accentColor?: AccentColor;
   specs?: string[];
 }) => {
   const toast = useToastStore((s) => s.toast);
-  const [payment, setPayment] = useState<'EFECTIVO' | 'TRANSFERENCIA' | 'CTA_CTE'>('EFECTIVO');
+  const [payment, setPayment] = useState<PaymentMethod>('EFECTIVO');
   const [total, setTotal] = useState<string>('');
   const [customer, setCustomer] = useState<string>('');
 

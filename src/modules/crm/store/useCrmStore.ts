@@ -210,7 +210,7 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       p_customer_id: customerId,
       p_points: points,
       p_reason: reason,
-      p_order_id: orderId ?? null,
+      p_order_id: orderId,
     });
     if (error) {
       console.error('[CRM Store] Error otorgando puntos:', error.message);

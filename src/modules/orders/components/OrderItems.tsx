@@ -9,9 +9,7 @@ interface OrderItemsProps {
   watchItems: OrderFormValues["items"];
   products: Product[] | undefined;
   activeCompanyId: string | null;
-  activeMatrixIndex: number | null;
   setActiveMatrixIndex: (index: number | null) => void;
-  setValue: (name: string, value: unknown) => void;
 }
 
 export const OrderItems = memo(function OrderItems({
@@ -19,9 +17,7 @@ export const OrderItems = memo(function OrderItems({
   watchItems,
   products,
   activeCompanyId,
-  activeMatrixIndex,
   setActiveMatrixIndex,
-  setValue,
 }: OrderItemsProps) {
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
 
@@ -63,7 +59,7 @@ export const OrderItems = memo(function OrderItems({
 
     if (selectedId && typeof selectedId === "string") {
       if (selectedId !== "") {
-        const p = products.find((x) => x.id === selectedId);
+        const p = products?.find((x) => x.id === selectedId);
         if (p)
           append({
             id: crypto.randomUUID(),

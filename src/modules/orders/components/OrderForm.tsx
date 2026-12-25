@@ -1,6 +1,6 @@
 import { useState, useEffect, memo } from "react";
 import { Edit, Plus } from 'lucide-react';
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { orderSchema, type OrderFormValues, type OrderItem } from "../schemas/orderSchema";
 import { useCatalogStore } from "../../../store/useCatalogStore";
@@ -11,7 +11,7 @@ import Swal from "sweetalert2";
 import type { Database } from "../../../shared/types/database.types";
 
 import { OrderMatrixModal } from "./OrderMatrixModal";
-import { OrderDesignLink, type OrderDesignMeta } from "./OrderDesignLink";
+import type { OrderDesignMeta } from "./OrderDesignLink";
 import { OrderHeader } from "./OrderHeader";
 import { OrderItems } from "./OrderItems";
 import { OrderActions } from "./OrderActions";
@@ -24,6 +24,7 @@ interface OrderFormProps {
     status?: string;
     business_unit?: string;
     items?: OrderItem[];
+    notes?: string;
     total_amount?: number;
     advance_payment?: number;
     customer_id?: string;
@@ -79,11 +80,6 @@ export const OrderForm = memo(
     const [newCustomerDraft, setNewCustomerDraft] = useState({ name: "", phone: "", cuit: "", email: "" });
     const [newCustomerSaving, setNewCustomerSaving] = useState(false);
 
-    const selectedClient =
-      selectedClientId !== "CONSUMIDOR_FINAL"
-        ? balances?.find((c) => c.id === selectedClientId) ?? null
-        : null;
-
     const handleDesignMetaChange = (patch: Partial<OrderDesignMeta>) =>
       setDesignMeta((prev) => ({ ...prev, ...patch }));
 
@@ -122,7 +118,7 @@ export const OrderForm = memo(
       sync();
     }, [products, balances, fetchAllCatalogs, fetchBalances]);
 
-    const { register, control, handleSubmit, watch, setValue } =
+    const { control, handleSubmit, watch, setValue } =
       useForm<OrderFormValues>({
         resolver: zodResolver(orderSchema) as never,
         defaultValues: orderToEdit
@@ -150,10 +146,6 @@ export const OrderForm = memo(
             },
       });
 
-    const { fields, append, remove } = useFieldArray({
-      control,
-      name: "items",
-    });
     const watchItems = watch("items") || [];
 
     useEffect(() => {
@@ -294,88 +286,6 @@ export const OrderForm = memo(
       Swal.fire("Faltan datos para confirmar", detail, "warning");
     };
 
-    const handleAddProductClick = async () => {
-      // Filtrar productos por compañía activa
-      const companyId = useTenantStore.getState().activeCompanyId;
-      const companyProducts = (products || []).filter((p) => p.company_id === companyId);
-
-      // Mostrar opciones del catálogo existente
-      const catalogOptions = companyProducts.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
-
-      // Input para nombre de nuevo producto (solo aparece si se quiere agregar uno nuevo)
-      const { value: selectedId, isDenied } = await Swal.fire({
-        title: "BUSCAR O AGREGAR PRENDA",
-        html: `
-          <select id="sw-prod-id" class="swal2-input w-full! m-0! rounded-xl! dark:bg-slate-800 dark:text-white">
-            <option value="" disabled selected>Elegir del catálogo...</option>
-            ${catalogOptions}
-          </select>
-          <br>
-          <input type="text" id="sw-new-prod-name" class="swal2-input w-full! m-0! rounded-xl! dark:bg-slate-800 dark:text-white" placeholder="Nombre de nueva prenda (opcional)">
-        `,
-        showCancelButton: true,
-        customClass: { popup: "dark:bg-slate-900 rounded-3xl" },
-        preConfirm: () => {
-          // Primero intentar seleccionar producto existente
-          const selectValue = (document.getElementById("sw-prod-id") as HTMLSelectElement).value;
-
-          // Verificar si también hay un nombre nuevo
-          const newNameInput = document.getElementById("sw-new-prod-name") as HTMLInputElement;
-          const newName = newNameInput ? newNameInput.value.trim() : '';
-
-          if (selectValue && selectValue !== '') {
-            // Usuario eligió un producto existente
-            return selectValue;
-          } else if (newName) {
-            // Usuario quiere agregar un nuevo producto - retornamos el nombre para crear después
-            return newName;
-          }
-          // Ningún caso válido
-          return null;
-        },
-        allowOutsideClick: false,
-        allowEscapeKey: false,
-      });
-
-      if (isDenied) return;
-
-      if (selectedId) {
-        // Caso 1: Usuario seleccionó un producto existente del catálogo
-        if (selectedId !== '') {
-          const p = products.find((x) => x.id === selectedId);
-          if (p)
-            append({
-              id: crypto.randomUUID(),
-              type: "PRODUCT",
-              productName: p.name,
-              variations: [],
-            });
-        }
-        // Caso 2: Usuario escribió un nombre nuevo de prenda
-        else if (typeof selectedId === 'string' && selectedId.trim()) {
-          // Agregar nuevo producto al catálogo y al carrito
-          try {
-            const newProduct = await useCatalogStore.getState().addProduct({
-              name: selectedId.trim(),
-              category: 'prendas',
-              price: 0, // precio por defecto, se puede ajustar después
-              cost_price: 0,
-            });
-
-            append({
-              id: crypto.randomUUID(),
-              type: "PRODUCT",
-              productName: newProduct.name,
-              variations: [],
-            });
-            Swal.fire("¡Listo!", `Prenda "${newProduct.name}" agregada al catálogo`, "success");
-          } catch (err: any) {
-            Swal.fire("Error", `No se pudo agregar la prenda: ${err.message}`, "error");
-          }
-        }
-      }
-    };
-
     return (
       <>
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-40 flex justify-end" style={{ overscrollBehavior: 'contain' }}>
@@ -396,15 +306,12 @@ export const OrderForm = memo(
 
             <OrderHeader
               control={control}
-              watchItems={watchItems}
               selectedClientId={selectedClientId}
               setSelectedClientId={setSelectedClientId}
               balances={balances}
               designMeta={designMeta}
               handleDesignMetaChange={handleDesignMetaChange}
-              showNewCustomerModal={showNewCustomerModal}
               setShowNewCustomerModal={setShowNewCustomerModal}
-              activeCompanyId={useTenantStore.getState().activeCompanyId}
             />
 
             <OrderItems
@@ -412,9 +319,7 @@ export const OrderForm = memo(
               watchItems={watchItems}
               products={products}
               activeCompanyId={useTenantStore.getState().activeCompanyId}
-              activeMatrixIndex={activeMatrixIndex}
               setActiveMatrixIndex={setActiveMatrixIndex}
-              setValue={setValue}
             />
 
             <OrderActions
@@ -438,7 +343,7 @@ export const OrderForm = memo(
         </div>
 
         {activeMatrixIndex !== null && (() => {
-          const foundProduct = products.find(
+          const foundProduct = products?.find(
             (p) => p.name === watchItems[activeMatrixIndex]?.productName,
           );
           return foundProduct ? (

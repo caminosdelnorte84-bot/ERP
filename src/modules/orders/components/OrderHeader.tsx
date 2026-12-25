@@ -7,28 +7,22 @@ import { OrderDesignLink, type OrderDesignMeta } from "./OrderDesignLink";
 
 interface OrderHeaderProps {
   control: ReturnType<typeof import("react-hook-form").useForm<OrderFormValues>>["control"];
-  watchItems: OrderFormValues["items"];
   selectedClientId: string;
   setSelectedClientId: (id: string) => void;
   balances: CustomerBalance[] | undefined;
   designMeta: OrderDesignMeta;
   handleDesignMetaChange: (patch: Partial<OrderDesignMeta>) => void;
-  showNewCustomerModal: boolean;
   setShowNewCustomerModal: (show: boolean) => void;
-  activeCompanyId: string | null;
 }
 
 export const OrderHeader = memo(function OrderHeader({
   control,
-  watchItems,
   selectedClientId,
   setSelectedClientId,
   balances,
   designMeta,
   handleDesignMetaChange,
-  showNewCustomerModal,
   setShowNewCustomerModal,
-  activeCompanyId,
 }: OrderHeaderProps) {
   const { field: dueDateField } = useController({ control, name: "dueDate" });
   const { field: businessUnitField } = useController({ control, name: "businessUnit" });

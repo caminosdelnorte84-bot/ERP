@@ -35,9 +35,9 @@ describe('orderSchema', () => {
     expect(r.success).toBe(false);
   });
 
-  it('rechaza con items vacíos (mínimo un artículo)', () => {
+  it('acepta items vacíos para hojas de ruta que solo vinculan un diseño', () => {
     const r = orderSchema.safeParse({ ...validOrder, items: [] });
-    expect(r.success).toBe(false);
+    expect(r.success).toBe(true);
   });
 
   it('rechaza cantidad ordenada menor a 1', () => {

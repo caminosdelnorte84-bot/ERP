@@ -181,7 +181,7 @@ export const FinancialDashboard = memo(() => {
         amount: Number(txAmount), description: txDescription.toUpperCase().trim(),
         type: txType, category: txCategory, business_unit: txBusinessUnit,
         payment_method: txPaymentMethod, date: new Date().toISOString(), status: 'COMPLETED',
-        customer_id: txType === 'INCOME' ? txCustomerId : undefined,
+        customer_id: txType === 'INCOME' ? txCustomerId ?? undefined : undefined,
       });
       setShowTxModal(false); setTxAmount(''); setTxDescription('');
       setTxCustomerId(null); setTxCustomerName('');

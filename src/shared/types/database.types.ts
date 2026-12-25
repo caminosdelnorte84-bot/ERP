@@ -597,6 +597,7 @@ export type Database = {
           content: string
           read: boolean
           metadata: Json | null
+          whatsapp_message_id: string | null
           created_at: string | null
         }
         Insert: {
@@ -608,6 +609,7 @@ export type Database = {
           content: string
           read?: boolean
           metadata?: Json | null
+          whatsapp_message_id?: string | null
           created_at?: string | null
         }
         Update: {
@@ -619,6 +621,7 @@ export type Database = {
           content?: string
           read?: boolean
           metadata?: Json | null
+          whatsapp_message_id?: string | null
           created_at?: string | null
         }
         Relationships: [
@@ -1623,6 +1626,7 @@ export type Database = {
       print_models: {
         Row: {
           category: string
+          categories: string[]
           company_id: string | null
           created_at: string
           estimated_grams: number | null
@@ -1636,12 +1640,14 @@ export type Database = {
           link_descarga: string | null
           material: string | null
           name: string
+          piece_count: number | null
           status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           category?: string
+          categories?: string[]
           company_id?: string | null
           created_at?: string
           estimated_grams?: number | null
@@ -1655,11 +1661,13 @@ export type Database = {
           link_descarga?: string | null
           material?: string | null
           name: string
+          piece_count?: number | null
           status?: string
           updated_at?: string
         }
         Update: {
           category?: string
+          categories?: string[]
           company_id?: string | null
           created_at?: string
           estimated_grams?: number | null
@@ -1673,6 +1681,7 @@ export type Database = {
           link_descarga?: string | null
           material?: string | null
           name?: string
+          piece_count?: number | null
           status?: string
           updated_at?: string
         }
@@ -3401,7 +3410,7 @@ export type Database = {
         Args: {
           p_cart: Json[]
           p_company_id: string
-          p_customer_id: string
+          p_customer_id: string | null
           p_payment_method: string
           p_total: number
         }

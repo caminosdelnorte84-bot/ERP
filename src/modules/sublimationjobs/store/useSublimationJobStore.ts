@@ -73,7 +73,7 @@ export const useSublimationJobStore = create<SublimationJobState>((set) => ({
         {
           ...data,
           company_id: companyId,
-          inputs: (data.inputs ?? {}) as Json,
+          inputs: (data.inputs ?? {}) as NonNullable<Json>,
         },
       ])
       .select()
@@ -90,8 +90,8 @@ export const useSublimationJobStore = create<SublimationJobState>((set) => ({
 
   updateJob: async (id, data) => {
     const { inputs, ...rest } = data;
-    const payload: Omit<SublimationJobUpdate, 'inputs'> & { inputs?: Json } = { ...rest };
-    if (inputs !== undefined) payload.inputs = inputs as Json;
+    const payload: Omit<SublimationJobUpdate, 'inputs'> & { inputs?: NonNullable<Json> } = { ...rest };
+    if (inputs !== undefined) payload.inputs = inputs as NonNullable<Json>;
 
     const { data: row, error } = await supabase
       .from('sublimation_jobs')
@@ -159,7 +159,7 @@ export const useSublimationJobStore = create<SublimationJobState>((set) => ({
             qty: job.quantity,
             unitPrice: Number(data.total.toFixed(2)),
           },
-        ] as unknown as Json,
+        ] as unknown as NonNullable<Json>,
         payment_method: data.payment_method,
         status: data.payment_method === 'CTA_CTE' ? 'DEUDA' : 'COBRADO',
         total: Number(data.total.toFixed(2)),
@@ -191,7 +191,7 @@ export const useSublimationJobStore = create<SublimationJobState>((set) => ({
             details: specs || 'Producción de sublimación',
             unitPrice: Number(data.total.toFixed(2)),
           },
-        ] as unknown as Json,
+        ] as unknown as NonNullable<Json>,
         total: Number(data.total.toFixed(2)),
         notes: `Generado desde Producción de Sublimación (trabajo ${job.id.slice(0, 8)})`,
       })

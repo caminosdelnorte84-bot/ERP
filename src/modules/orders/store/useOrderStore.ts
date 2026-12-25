@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '../../../lib/supabase';
 import { useCatalogStore } from '../../../store/useCatalogStore';
 import { useTenantStore } from '../../../store/useTenantStore';
-import type { Database } from '../../../shared/types/database.types';
+import type { Database, Json } from '../../../shared/types/database.types';
 import {
   applyDeliveriesToItems,
   describeDeliveries,
@@ -76,6 +76,7 @@ export interface OrderTemplate {
 export interface Order {
   id: string;
   company_id?: string;
+  customer_id?: string | null;
   customer_name: string;
   total_amount: number;
   advance_payment: number;
@@ -133,6 +134,12 @@ interface OrderState {
 }
 
 const META_COLUMNS = 'priority, production_stage, activity_log, notes, payments, photos, customer_phone, customer_email, internal_notes, design_id, design_product, design_verdict, design_client_approved, design_approved_at, design_quantity, design_type';
+
+const toJson = (value: object): NonNullable<Json> => {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new TypeError('El valor no se puede serializar como JSON.');
+  return JSON.parse(serialized) as NonNullable<Json>;
+};
 
 async function fetchTemplatesFromDB(): Promise<OrderTemplate[]> {
   const companyId = useTenantStore.getState().activeCompanyId;
@@ -201,7 +208,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
     const { data, error } = await supabase
       .from('orders')
-      .select(`id, company_id, customer_name, total_amount, advance_payment, status, due_date, business_unit, items, created_at, ${META_COLUMNS}`)
+      .select(`id, company_id, customer_id, customer_name, total_amount, advance_payment, status, due_date, business_unit, items, created_at, ${META_COLUMNS}`)
       .eq('company_id', companyId)
       .order('created_at', { ascending: false });
 
@@ -235,7 +242,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     const payloadWithTenant = { ...rest, business_unit: businessUnit, company_id: companyId };
 
     const { error: rpcError } = await supabase.rpc('create_order_atomic', {
-      order_payload: payloadWithTenant,
+      order_payload: toJson(payloadWithTenant),
     });
 
     if (rpcError) {
@@ -284,10 +291,6 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       ),
     }));
 
-    // Recalcula "A Comprar" solo si el cambio afecta cantidades o estado.
-    if (updates.items !== undefined || updates.status !== undefined) {
-      void recomputePurchaseRequests();
-    }
   },
 
   registerPartialDelivery: async (orderId, deliveries) => {
@@ -306,8 +309,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
     const { error: rpcError } = await supabase.rpc('register_delivery_v2', {
       p_order_id: orderId,
-      p_deliveries: deliveries,
-      p_log_entry: logEntry,
+      p_deliveries: toJson(deliveries),
+      p_log_entry: toJson(logEntry),
     });
     if (!rpcError) {
       await get().fetchOrders();
@@ -331,9 +334,9 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     const { error: updateError } = await supabase
       .from('orders')
       .update({
-        items: serializeOrderItems(applied.items) as OrderDbUpdate['items'],
+        items: toJson(serializeOrderItems(applied.items)),
         status: deriveStatus(applied.orderedTotal, applied.deliveredTotal),
-        activity_log: [...prevLog, logEntry] as OrderDbUpdate['activity_log'],
+        activity_log: toJson([...prevLog, logEntry]),
       })
       .eq('id', orderId);
     if (updateError) throw updateError;
@@ -568,7 +571,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       name,
       customer_name: order.customer_name,
       business_unit: order.businessUnit,
-      items: order.items,
+      items: toJson(order.items),
       total_amount: order.total_amount,
       advance_payment: order.advance_payment,
       company_id: companyId,

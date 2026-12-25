@@ -234,16 +234,6 @@ export const SublimationCalculator = () => {
     setEditingId(null);
   }, []);
 
-  const handleSaveDefaults = useCallback(() => {
-    // Se llama desde el botón del UI, su efecto es el de guardar defaults
-    const toSave: Partial<Inputs> = {};
-    for (const k of DEFAULTABLE_KEYS) {
-      (toSave as Record<string, unknown>)[k] = inputs[k];
-    }
-    localStorage.setItem(DEFAULTS_KEY, JSON.stringify(toSave));
-    toast('Predeterminados guardados', { type: 'success' });
-  }, [inputs, toast]) // keep alive: used in UI button onClick
-
   const handleSaveHistory = useCallback(() => {
     const entry: SavedJob = {
       id: editingId ?? crypto.randomUUID(),

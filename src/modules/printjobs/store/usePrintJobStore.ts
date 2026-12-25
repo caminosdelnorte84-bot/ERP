@@ -70,7 +70,7 @@ export const usePrintJobStore = create<PrintJobState>((set) => ({
         {
           ...data,
           company_id: companyId,
-          inputs: (data.inputs ?? {}) as Json,
+          inputs: (data.inputs ?? {}) as NonNullable<Json>,
         },
       ])
       .select()
@@ -87,8 +87,8 @@ export const usePrintJobStore = create<PrintJobState>((set) => ({
 
   updateJob: async (id, data) => {
     const { inputs, ...rest } = data;
-    const payload: Omit<PrintJob3DUpdate, 'inputs'> & { inputs?: Json } = { ...rest };
-    if (inputs !== undefined) payload.inputs = inputs as Json;
+    const payload: Omit<PrintJob3DUpdate, 'inputs'> & { inputs?: NonNullable<Json> } = { ...rest };
+    if (inputs !== undefined) payload.inputs = inputs as NonNullable<Json>;
 
     const { data: row, error } = await supabase
       .from('print_jobs_3d')
@@ -180,7 +180,7 @@ export const usePrintJobStore = create<PrintJobState>((set) => ({
             qty: job.quantity,
             unitPrice: Number(data.total.toFixed(2)),
           },
-        ] as unknown as Json,
+        ] as unknown as NonNullable<Json>,
         payment_method: data.payment_method,
         status: data.payment_method === 'CTA_CTE' ? 'DEUDA' : 'COBRADO',
         total: Number(data.total.toFixed(2)),
@@ -212,7 +212,7 @@ export const usePrintJobStore = create<PrintJobState>((set) => ({
             details: specs || 'Producción 3D',
             unitPrice: Number(data.total.toFixed(2)),
           },
-        ] as unknown as Json,
+        ] as unknown as NonNullable<Json>,
         total: Number(data.total.toFixed(2)),
         notes: `Generado desde Producción 3D (trabajo ${job.id.slice(0, 8)})`,
       })

@@ -225,22 +225,22 @@ export function QuoteDashboard() {
         .eq('quote_id', quote.id);
       if (itemsError) throw itemsError;
 
-      const mappedItems = (items || []).map((item: any, idx: number) => ({
+      const mappedItems = (items || []).map((item, idx) => ({
         id: `template-item-${idx}`,
         type: 'PRODUCT' as const,
         productName: item.description || 'Producto',
         variations: [{
-          id: `var-${idx}-0`,
-          size: '',
-          color: '',
-          quantityOrdered: Number(item.quantity) || 0,
+          sizeId: '',
+          colorId: '',
+          quantity: Number(item.quantity) || 0,
           quantityDelivered: 0,
         }],
       }));
 
       await createOrder({
         customer_name: quote.customers?.name || 'Cliente sin nombre',
-        business_unit: 'GENERAL',
+        customer_id: quote.customer_id,
+        businessUnit: 'GENERAL',
         status: 'PENDING',
         due_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
         total_amount: quote.total_amount || quote.total || 0,

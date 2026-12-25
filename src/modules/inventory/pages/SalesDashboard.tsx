@@ -209,6 +209,8 @@ const SalesContent = memo(() => {
     if (paymentMethod === 'CTA_CTE' && !selectedCustomerId)
       return Swal.fire({ title: 'Error', text: 'Asigná un cliente para la deuda.', icon: 'error' });
     if (cart.length === 0) return;
+    if (!activeCompanyId)
+      return Swal.fire({ title: 'Error', text: 'No hay una empresa activa seleccionada.', icon: 'error' });
 
     const discountInfo = totals.totalDiscount > 0
       ? `<br/><b>Descuentos:</b> <span style="color:#ef4444;">-${ARS.format(totals.totalDiscount)}</span>`
@@ -235,6 +237,9 @@ const SalesContent = memo(() => {
     });
 
     if (!confirm.isConfirmed) return;
+    const companyId = useTenantStore.getState().activeCompanyId;
+    if (!companyId)
+      return Swal.fire({ title: 'Error', text: 'No hay una empresa activa seleccionada.', icon: 'error' });
     setIsProcessing(true);
     try {
       const { error } = await supabase.rpc('process_pos_sale_atomic', {
@@ -242,7 +247,7 @@ const SalesContent = memo(() => {
         p_cart: cart as any,
         p_total: grandTotal,
         p_payment_method: paymentMethod,
-        p_company_id: activeCompanyId,
+        p_company_id: companyId,
       });
       if (error) throw error;
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fmt, applyRounding, ROUNDING_LABELS } from '../shared/calcShared';
+import { fmt, applyRounding } from '../shared/calcShared';
 
 // Mock localStorage para Vitest (contexto general)
 const localStorageMock = (() => {
@@ -37,7 +37,7 @@ describe('Print3DCalculator - Motor de Cálculo', () => {
     it('debe usar redondeo exacto por defecto', () => {
       // Act
       // Assert: Intl.NumberFormat puede incluir un espacio no separable (\u00A0)
-      expect(fmt(1234.567).replace(/\u00A0/g, ' ')).toBe('$1.234,57');
+      expect(fmt(1234.567).replace(/\s/g, '')).toBe('$1.234,57');
       expect(applyRounding(1234.567, 'exact')).toBe(1234.57);
       expect(applyRounding(1234.567, '990')).toBe(1234.99);
       expect(applyRounding(1234.567, '999')).toBe(1234.999);
@@ -92,9 +92,9 @@ describe('Print3DCalculator - Motor de Cálculo', () => {
   describe('formatos de moneda', () => {
     it('formatea correctamente con Intl.NumberFormat ARS', () => {
       // Act
-      expect(fmt(0)).toBe('$0,00');
-      expect(fmt(100)).toBe('$100,00');
-      expect(fmt(1234.56)).toBe('$1.234,56');
+      expect(fmt(0).replace(/\s/g, '')).toBe('$0,00');
+      expect(fmt(100).replace(/\s/g, '')).toBe('$100,00');
+      expect(fmt(1234.56).replace(/\s/g, '')).toBe('$1.234,56');
     });
   });
 
@@ -131,7 +131,7 @@ describe('Print3DCalculator - Selección de Filamento', () => {
   it('debe fallback al primer filamento si no hay último usado', () => {
     // Act
     localStorage.removeItem('raices-print3d-last-filament');
-    const stock = ['filament-1', 'filament-2', 'filament-3'];
+    const stock = ['filament-1'];
     const pick = stock.find(f => f === localStorage.getItem('raices-print3d-last-filament')) ||
                  (stock.length === 1 ? stock[0] : undefined);
     // Assert

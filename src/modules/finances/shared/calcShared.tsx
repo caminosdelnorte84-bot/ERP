@@ -54,7 +54,7 @@ export const fmt = (n: number, decimals = 2): string =>
  * - hundred: Math.ceil(v / 100) * 100 - redondea al centenar siguiente
  */
 export const applyRounding = (v: number, strategy: RoundingStrategy): number => {
-  if (v <= 0) return 0;
+  if (!Number.isFinite(v) || v <= 0) return 0;
   switch (strategy) {
     case 'exact':
       return Math.round(v * 100) / 100;
