@@ -61,6 +61,9 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       const { data, error } = await query;
       if (error) throw error;
 
+      // Guard para evitar carrera entre empresas (switch rápido)
+      if (useTenantStore.getState().activeCompanyId !== companyId) return;
+
       let customers: CustomerBalance[] = (data as any[]) || [];
 
       // Balance en vivo calculado desde account_movements anidado (una sola consulta,

@@ -14,6 +14,7 @@ import {
   Sparkles,
   LayoutGrid,
   BarChart3,
+  BarChart2,
   Truck,
   FileText,
   CircleDollarSign,
@@ -72,6 +73,7 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
   {
     label: 'Stock y Finanzas',
     items: [
+      { name: 'Panel BI', path: '/panel-bi', icon: BarChart2, color: 'from-blue-500 to-cyan-500' },
       { name: 'Inventario', path: '/inventario', icon: Package, color: 'from-blue-500 to-blue-600', module: 'inventory' },
       { name: 'Tesorería', path: '/tesoreria', icon: CircleDollarSign, color: 'from-cyan-500 to-cyan-600', module: 'finance' },
       { name: 'Finanzas', path: '/finanzas', icon: BarChart3, color: 'from-slate-500 to-slate-600', module: 'finance' },

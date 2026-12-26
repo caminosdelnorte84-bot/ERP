@@ -15,6 +15,7 @@ const ProfitabilityDashboard = lazy(() => import("./modules/inventory/pages/Prof
 const QuoteDashboard = lazy(() => import("./modules/quotes/pages/QuoteDashboard").then(m => ({ default: m.QuoteDashboard })));
 const SupplierDashboard = lazy(() => import("./modules/inventory/pages/SupplierDashboard").then(m => ({ default: m.SupplierDashboard })));
 const DashboardInicio = lazy(() => import("./modules/home/pages/DashboardInicio").then(m => ({ default: m.DashboardInicio })));
+const PanelBi = lazy(() => import("./modules/home/pages/PanelBi").then(m => ({ default: m.PanelBi })));
 const SalesDashboard = lazy(() => import("./modules/inventory/pages/SalesDashboard").then(m => ({ default: m.SalesDashboard })));
 const ServicesDashboard = lazy(() => import("./modules/inventory/pages/ServicesDashboard").then(m => ({ default: m.ServicesDashboard })));
 const OrdersDashboard = lazy(() => import("./modules/orders/pages/OrdersDashboard").then(m => ({ default: m.OrdersDashboard })));
@@ -87,6 +88,7 @@ export default function App() {
             <Route path="rentabilidad" element={<ProfitabilityDashboard />} />
             <Route path="cotizador" element={<QuoteDashboard />} />
             <Route path="inicio" element={<DashboardInicio />} />
+            <Route path="panel-bi" element={<PanelBi />} />
             <Route path="tesoreria" element={<TreasuryDashboard />} />
             <Route path="finanzas" element={<FinancialDashboard />} />
             <Route path="economico" element={<EconomicDashboard />} />

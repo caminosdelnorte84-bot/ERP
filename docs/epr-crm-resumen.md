@@ -3,7 +3,7 @@
 > **Propósito:** resumen vivo del material de investigación sobre el sistema (EPR/ERP + CRM + IA agéntica). Se actualiza con cada nueva sección que el usuario proporciona.
 > **Convención:** los términos correctos son **ERP** (no "EPR") y **CRM** (no "CMR").
 
-*Última actualización: 2026-12-26 — incluye las secciones 1 a 22.*
+*Última actualización: 2026-12-26 — incluye las secciones 1 a 22 y la implementación del Panel BI (§11.5).*
 
 ---
 
@@ -313,6 +313,20 @@ Interfaz visual (Power BI, Tableau o analítica nativa del ERP) sobre el DW:
 Automatiza la redacción de informes, resume desviaciones de métricas y **responde preguntas de negocio en lenguaje natural** sin escribir SQL.
 
 **Relevancia para eprAI:** es exactamente la "pila mínima" de §8.3 (3 paneles): **DSO + aging de cartera** (cartera de sublimación a crédito), **rentabilidad por línea** (PLA vs PETG vs tazas vs polímero: margen neto por cuenta), y **stock crítico de filamento/resina** (previsión de demanda desde las oportunidades del CRM). El DW aísla la carga analítica del ERP en producción y los KPIs cruzados (LTV del cliente recurrente de sublimación) son la métrica que la fidelización de §10 alimenta. La IA generativa encaja con la era agéntica: el taller pregunta *"¿con qué cliente me queda más cartera?"* en natural; el análisis, nunca la decisión final (HITL, §6.3).
+
+### 11.5 Implementación en eprAI (`PanelBi.tsx`)
+La página `src/modules/home/pages/PanelBi.tsx` implementa las 3 capas de análisis sobre datos reales del sistema:
+
+- **Descriptivo (KPI cards):** tesorería con ingresos/egresos del mes actual y anterior (comparativo %), total de caja del período, top 3 deudores y saldo por cobrar.
+- **Diagnóstico (gráficos):** barras mensuales de ingresos vs egresos con drill-down a las últimas transacciones; listado de deudores ordenado por saldo.
+- **Predictivo (proyección):** regresión lineal por mínimos cuadrados sobre la serie de flujo de caja de los últimos 6 meses, proyectando 3 meses adelante (`linearForecast`). Devuelve `null` si la serie tiene < 3 puntos o denominador degenerado.
+
+**Reglas de integridad (correcciones aplicadas):**
+1. **Solo caja liquidada:** se filtran los movimientos por estado — solo `COMPLETED` cuenta para tesorería; `PENDING` y `CANCELLED` se excluyen (mismo criterio que `TreasuryDashboard.tsx`). Sin esto, pedidos pendientes o cancelados contaminaban los totales de caja.
+2. **Deudores sin proveedores:** el "top 3 deudores" excluye cuentas con `is_supplier`; solo clientes con saldo > 0. Sin esto, proveedores con saldo a favor aparecían como deudores.
+3. **Guard de carrera entre empresas:** tras el `await` de Supabase, se verifica que `activeCompanyId` no haya cambiado antes de escribir en el store (mismo patrón en `useCrmStore.fetchBalances`). Sin esto, un cambio rápido de empresa podía dejar datos de la empresa anterior en pantalla.
+
+Verificado con `npx tsc --noEmit` (sin errores). El criterio `COMPLETED`/`PENDING`/`CANCELLED` es la convención canónica del módulo de tesorería del taller.
 
 ---
 
