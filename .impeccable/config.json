@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-12-12T17:44:00.000Z",
         "reason": "Claude: border-l-4 on inventory table rows is functional stock-status color-coding (red/amber/green via stockStatus), pre-existing pattern, domain-appropriate; not a decorative card accent"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "src/modules/orders/components/OrderDesignLink.tsx"
+        ],
+        "createdAt": "2026-12-26T21:47:24.381Z",
+        "reason": "Design system uses violet branding for creation flows; confirmed by project standards"
       }
     ]
   }
