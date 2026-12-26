@@ -22,7 +22,7 @@ const pct = (cur: number, prev: number) => (prev > 0 ? Math.round(((cur - prev) 
 // Capa predictiva simple (§11.3): regresión lineal por mínimos cuadrados sobre x = 0..n-1.
 // Devuelve `ahead` predicciones (x = n..n+ahead-1), recortadas a >= 0 y redondeadas.
 // null si la serie tiene menos de 3 puntos (o denominador degenerado).
-const linearForecast = (values: number[], ahead: number): number[] | null => {
+export const linearForecast = (values: number[], ahead: number): number[] | null => {
   const n = values.length;
   if (n < 3) return null;
   const yMean = values.reduce((s, v) => s + v, 0) / n;
@@ -84,39 +84,52 @@ const PanelBiContent = memo(() => {
 
   const [prod, setProd] = useState<{ d3: number; subli: number } | null>(null);
   const [cash, setCash] = useState<CashAgg | null>(null);
+  const [panelLoading, setPanelLoading] = useState(false);
+  const [panelError, setPanelError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeCompanyId) {
       setProd(null);
       setCash(null);
+      setPanelLoading(false);
+      setPanelError(null);
       return;
     }
+    setPanelLoading(true);
+    setPanelError(null);
     let cancelled = false;
     void useCrmStore.getState().fetchBalances();
 
     (async () => {
       // Producción en curso (misma consulta que el DashboardInicio: solo head-count)
-      const [d3, subli] = await Promise.all([
-        supabase
-          .from('print_jobs_3d')
-          .select('*', { count: 'exact', head: true })
-          .eq('company_id', activeCompanyId)
-          .in('status', ['en_cola', 'imprimiendo']),
-        supabase
-          .from('sublimation_jobs')
-          .select('*', { count: 'exact', head: true })
-          .eq('company_id', activeCompanyId)
-          .in('status', ['en_cola', 'imprimiendo']),
-      ]);
-      if (cancelled) return;
-      setProd({ d3: d3.count || 0, subli: subli.count || 0 });
+      try {
+        const [d3, subli] = await Promise.all([
+          supabase
+            .from('print_jobs_3d')
+            .select('*', { count: 'exact', head: true })
+            .eq('company_id', activeCompanyId)
+            .in('status', ['en_cola', 'imprimiendo']),
+          supabase
+            .from('sublimation_jobs')
+            .select('*', { count: 'exact', head: true })
+            .eq('company_id', activeCompanyId)
+            .in('status', ['en_cola', 'imprimiendo']),
+        ]);
+        if (cancelled) return;
+        setProd({ d3: d3.count || 0, subli: subli.count || 0 });
+      } catch (err) {
+        console.error('[PanelBi] Error leyendo producción:', err);
+        if (!cancelled) setPanelError('Error al cargar datos de producción.');
+      }
 
       // Caja: una sola consulta a treasury, agregado en JS (mes actual / mes previo / acumulado)
       try {
-        const { data: txs } = await supabase
+        const { data: txs, error: txError } = await supabase
           .from('treasury')
           .select('id, amount, type, date, description, category, business_unit, payment_method, status')
           .eq('company_id', activeCompanyId);
+
+        if (txError) throw txError;
         if (cancelled) return;
 
         type Row = {
@@ -181,8 +194,12 @@ const PanelBiContent = memo(() => {
         setCash({ mesIn, mesOut, prevIn, prevOut, totalIn, totalOut, series, ultimos });
       } catch (err) {
         console.error('[PanelBi] Error leyendo treasury:', err);
-        if (!cancelled) setCash(null);
+        if (!cancelled) {
+          setCash(null);
+          setPanelError('Error al cargar datos financieros.');
+        }
       }
+      setPanelLoading(false);
     })();
 
     return () => {
@@ -214,6 +231,21 @@ const PanelBiContent = memo(() => {
 
       {!activeCompanyId ? (
         <p className="text-sm font-bold text-slate-500">No hay empresa activa seleccionada.</p>
+      ) : panelLoading && !cash ? (
+        <div className="flex flex-col items-center justify-center py-24 gap-4 animate-pulse">
+          <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-blue-500 animate-spin" />
+          <p className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em]">Cargando inteligencia de negocio...</p>
+        </div>
+      ) : panelError ? (
+        <div className="p-8 rounded-[2.5rem] border border-rose-200 bg-rose-50 dark:bg-rose-950/20 dark:border-rose-900/50">
+          <p className="text-sm font-bold text-rose-600 dark:text-rose-400">{panelError}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 text-[10px] font-black uppercase tracking-widest text-rose-700 dark:text-rose-300 underline"
+          >
+            Reintentar
+          </button>
+        </div>
       ) : (
         <>
           {/* Producción */}
