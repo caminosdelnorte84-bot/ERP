@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CMR - Previsualización Estática</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#06b6d4', 600: '#0891b2', 900: '#164e63' },
+            darkBg: '#0f172a',
+            cardBg: '#1e293b'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, sans-serif; background: linear-gradient(135deg, #020617 0%, #0f172a 50%, #164e63 100%); }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100 antialiased p-6 md:p-10">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-50 bg-slate-900/80 backdrop-blur border-b border-slate-700 rounded-2xl px-6 py-3 mb-8 shadow-2xl">
+    <div class="max-w-5xl mx-auto flex items-center justify-between">
+      <h1 class="text-xl font-black tracking-tighter bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent">CMR <span class="text-slate-400 font-normal text-base">Agéntico</span></h1>
+      <span class="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">WhatsApp · Instagram · Telegram · FB</span>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto space-y-8">
+    <!-- ChatWindow Preview -->
+    <section class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border border-slate-700/60 rounded-3xl shadow-2xl overflow-hidden flex flex-col" style="height: 70vh;">
+      <!-- Header Chat -->
+      <div class="bg-gradient-to-r from-cyan-900/40 to-indigo-900/40 px-6 py-4 border-b border-slate-700/60 flex items-center justify-between">
+        <div>
+          <h3 class="font-black text-white">Conversación Activa</h3>
+          <p class="text-[11px] text-slate-400">Canal: WhatsApp Business · Cliente: Demo</p>
+        </div>
+        <span class="text-xs font-black px-2.5 py-1 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/20">Conectado</span>
+      </div>
+
+      <!-- Messages Area -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-950/50">
+        <div class="flex justify-start">
+          <div class="max-w-[75%] px-4 py-3 rounded-2xl text-sm shadow-lg bg-slate-800 text-slate-200 rounded-bl-md border border-slate-700/50">
+            <p>Hola, quiero información sobre el servicio.</p>
+            <span class="text-[10px] opacity-70 block mt-1">10:23 AM</span>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <div class="max-w-[75%] px-4 py-3 rounded-2xl text-sm shadow-lg bg-cyan-600 text-white rounded-br-md">
+            <p>¡Buenas! ¿En qué puedo ayudarte hoy? Tenemos opciones para WhatsApp, Instagram y Telegram.</p>
+            <span class="text-[10px] opacity-70 block mt-1">10:24 AM</span>
+          </div>
+        </div>
+        <div class="flex justify-start">
+          <div class="max-w-[75%] px-4 py-3 rounded-2xl text-sm shadow-lg bg-slate-800 text-slate-200 rounded-bl-md border border-slate-700/50">
+            <p>Perfecto, ¿tienen para small business?</p>
+            <span class="text-[10px] opacity-70 block mt-1">10:25 AM</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input -->
+      <div class="p-4 border-t border-slate-800 bg-slate-900 flex gap-3 items-center">
+        <input type="text" value="Cuéntame más sobre el plan..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 placeholder:text-slate-500" readonly />
+        <button class="bg-gradient-to-r from-cyan-500 to-indigo-500 text-white font-black px-5 py-3 rounded-xl text-sm shadow-lg shadow-cyan-500/20">Enviar</button>
+      </div>
+    </section>
+
+    <!-- Info -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+      <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-700/60">
+        <h4 class="font-black text-cyan-400 mb-2"><i class="fa-solid fa-robot mr-2"></i>Bot Local</h4>
+        <p class="text-slate-300 text-xs leading-relaxed">Ollama (llama3.2) local. No paga Claude API. Respuesta automático desde webhook.</p>
+      </div>
+      <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-700/60">
+        <h4 class="font-black text-indigo-400 mb-2"><i class="fa-solid fa-database mr-2"></i>Base Datos</h4>
+        <p class="text-slate-300 text-xs leading-relaxed">Supabase free tier. RLS en 4 tablas (contacts, channels, conversations, messages).</p>
+      </div>
+      <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-700/60">
+        <h4 class="font-black text-emerald-400 mb-2"><i class="fa-solid fa-bolt mr-2"></i>Webhooks</h4>
+        <p class="text-slate-300 text-xs leading-relaxed">Cloudflare Workers (free). WhatsApp, Instagram, Telegram verificados.</p>
+      </div>
+    </div>
+
+    <p class="text-center text-slate-500 text-xs mt-4">Previsualización estática de CMR · No requiere npm ni servidor · Abre este archivo en tu navegador</p>
+  </main>
+</body>
+</html>
