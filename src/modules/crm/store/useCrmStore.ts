@@ -17,6 +17,7 @@ export interface CustomerBalance {
   notes: string | null;
   balance: number | null;
   created_at: string | null;
+  last_movement_at: string | null;
   company_id?: string | null;
   loyalty_points: number | null;
   type: string;
@@ -51,7 +52,7 @@ export const useCrmStore = create<CrmState>((set, get) => ({
     try {
       let query = supabase
         .from('customers')
-        .select('id, name, phone, address, email, cuit, notes, balance, created_at, company_id, loyalty_points, type, is_supplier, account_movements(amount, movement_type)')
+        .select('id, name, phone, address, email, cuit, notes, balance, created_at, company_id, loyalty_points, type, is_supplier, account_movements(amount, movement_type, date, created_at)')
         .eq('company_id', companyId);
 
       if (searchTerm) {
@@ -69,14 +70,22 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       // Balance en vivo calculado desde account_movements anidado (una sola consulta,
       // sin la segunda ida y vuelta a v_customer_balances).
       customers = customers.map((c) => {
-        const movements = (c as any).account_movements ?? [];
+        const movements: any[] = (c as any).account_movements ?? [];
         const totalDebt = movements
           .filter((m: any) => m.movement_type === 'CARGO')
           .reduce((sum: number, m: any) => sum + Number(m.amount ?? 0), 0);
         const totalPaid = movements
           .filter((m: any) => m.movement_type === 'PAGO')
           .reduce((sum: number, m: any) => sum + Number(m.amount ?? 0), 0);
-        return { ...c, balance: totalDebt - totalPaid };
+        // Fecha del último movimiento para el análisis de antigüedad: se usa
+        // `date` (fecha del movimiento) y, si no existe, `created_at` (fija del insert).
+        const lastMovementAt = movements.reduce<string | null>((acc: string | null, m: any) => {
+          const raw = m.date ?? m.created_at;
+          if (!raw) return acc;
+          const ts = new Date(raw).getTime();
+          return !acc || ts > new Date(acc).getTime() ? raw : acc;
+        }, null);
+        return { ...c, balance: totalDebt - totalPaid, last_movement_at: lastMovementAt };
       });
 
       // Ordenar por el balance vivo calculado
@@ -198,6 +207,26 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       if (error) {
         console.error('[CRM Store] Supabase Error insertando movimiento:', error);
         throw new Error(error.message);
+      }
+
+      // Cash application: si es un PAGO, registrar INCOME en treasury para que el
+      // flujo de caja refleje el cobro (sincroniza account_movements ↔ treasury).
+      if (movement.movement_type === 'PAGO') {
+        const treasuryInsert: Database['public']['Tables']['treasury']['Insert'][] = [{
+          company_id: companyId,
+          type: 'INCOME',
+          amount: movement.amount,
+          date: movement.date || new Date().toISOString(),
+          description: `Cobro cuenta corriente - ${movement.description || ''}`.trim(),
+          category: 'VENTA',
+          payment_method: 'EFECTIVO',
+          status: 'COMPLETED',
+          customer_id: movement.customer_id ?? null,
+        }];
+        const { error: treasuryError } = await supabase.from('treasury').insert(treasuryInsert);
+        if (treasuryError) {
+          console.error('[CRM Store] Error registrando INCOME en treasury:', treasuryError);
+        }
       }
 
       await get().refreshCustomer(movement.customer_id ?? '');

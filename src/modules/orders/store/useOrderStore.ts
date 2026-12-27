@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '../../../lib/supabase';
 import { useCatalogStore } from '../../../store/useCatalogStore';
+import { useCrmStore } from '../../crm/store/useCrmStore';
 import { useTenantStore } from '../../../store/useTenantStore';
 import type { Database, Json } from '../../../shared/types/database.types';
 import {
@@ -19,7 +20,9 @@ export interface OrderVariation {
   colorId: string;
   quantity: number;
   quantityDelivered?: number;
+  quantityOrdered?: number;
   variationId?: string;
+  variantId?: string;
 }
 
 export interface OrderItem {
@@ -77,6 +80,8 @@ export interface Order {
   id: string;
   company_id?: string;
   customer_id?: string | null;
+  paid_amount?: number | null;
+  current_balance?: number | null;
   customer_name: string;
   total_amount: number;
   advance_payment: number;
@@ -241,13 +246,34 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     const { businessUnit, ...rest } = orderData;
     const payloadWithTenant = { ...rest, business_unit: businessUnit, company_id: companyId };
 
-    const { error: rpcError } = await supabase.rpc('create_order_atomic', {
+    const { data: rpcData, error: rpcError } = await supabase.rpc('create_order_atomic', {
       order_payload: toJson(payloadWithTenant),
     });
 
     if (rpcError) {
       console.error("Error en create_order_atomic:", rpcError.message);
       throw new Error(`Error creando pedido: ${rpcError.message}`);
+    }
+
+    // 2. CARGO en cuenta corriente por la parte impaga del pedido, para que los
+    // PAGOs posteriores (addPayment) descuenten la deuda y el saldo no quede "A FAVOR".
+    try {
+      const customerId = rest.customer_id as string | undefined;
+      const debt = Number(rest.total_amount ?? 0) - Number(rest.advance_payment ?? 0);
+      if (customerId && debt > 0) {
+        const newOrderId = (rpcData as { order_id?: string } | null)?.order_id ?? 'pedido';
+        await supabase.from('account_movements').insert([{
+          company_id: companyId,
+          customer_id: customerId,
+          amount: debt,
+          movement_type: 'CARGO',
+          description: `Pedido ${newOrderId} - deuda inicial`,
+        }]);
+        try { await useCrmStore.getState().refreshCustomer(customerId); } catch { /* noop */ }
+      }
+    } catch (accErr) {
+      // No bloquear el pedido si el CARGO falla; se puede agregar manual en Cuentas Corrientes.
+      console.error('[OrderStore] No se pudo registrar el CARGO de cuenta corriente:', accErr);
     }
 
     await get().fetchOrders();
@@ -363,6 +389,11 @@ export const useOrderStore = create<OrderState>((set, get) => ({
   },
 
   addPayment: async (orderId, amount, method, note) => {
+    const companyId = useTenantStore.getState().activeCompanyId;
+    const prev = get().orders;
+    const current = prev.find((o) => o.id === orderId);
+    if (!current) return;
+
     const payment: OrderPayment = {
       id: crypto.randomUUID(),
       date: new Date().toISOString(),
@@ -370,22 +401,62 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       method,
       note,
     };
-    const prev = get().orders;
-    const current = prev.find((o) => o.id === orderId);
-    if (!current) return;
     const newPayments = [...(current.payments || []), payment];
     const newAdvance = (current.advance_payment || 0) + amount;
+    const newPaid = (current.paid_amount || 0) + amount;
+    const total = current.total_amount || 0;
+    const newBalance = Math.max(0, total - newPaid);
+
+    // 1. Optimistic local update
     set({
       orders: prev.map((o) =>
         o.id === orderId
-          ? { ...o, payments: newPayments, advance_payment: newAdvance }
+          ? { ...o, payments: newPayments, advance_payment: newAdvance, paid_amount: newPaid, current_balance: newBalance }
           : o,
       ),
     });
+
     try {
-      await persistMeta(orderId, { payments: newPayments, advance_payment: newAdvance });
-    } catch {
+      // 2. Persist order payment state
+      await persistMeta(orderId, {
+        payments: newPayments,
+        advance_payment: newAdvance,
+        paid_amount: newPaid,
+        current_balance: newBalance,
+      });
+
+      // 3. Cash application: insert INCOME into treasury (with customer_id for traceability)
+      if (companyId) {
+        const treasuryInsert: Database['public']['Tables']['treasury']['Insert'][] = [{
+          company_id: companyId,
+          type: 'INCOME',
+          amount,
+          date: payment.date,
+          description: `Pago pedido ${current.customer_name || orderId} - ${method}${note ? ' - ' + note : ''}`,
+          category: 'VENTA',
+          payment_method: method,
+          status: 'COMPLETED',
+          customer_id: current.customer_id || null,
+        }];
+        await supabase.from('treasury').insert(treasuryInsert);
+
+        // 4. If customer exists, register PAGO movement to reduce account balance
+        if (current.customer_id) {
+          await supabase.from('account_movements').insert([{
+            company_id: companyId,
+            customer_id: current.customer_id,
+            amount,
+            movement_type: 'PAGO',
+            description: `Pago pedido ${orderId}`,
+          }]);
+          // refresh CRM balance
+          try { await useCrmStore.getState().refreshCustomer(current.customer_id); } catch { /* noop */ }
+        }
+      }
+    } catch (err) {
+      console.error('Error en cash application:', err);
       set({ orders: prev });
+      throw err;
     }
   },
 

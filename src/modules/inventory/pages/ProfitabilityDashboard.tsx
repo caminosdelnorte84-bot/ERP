@@ -76,7 +76,10 @@ export function ProfitabilityDashboard() {
       const totalValue = price * qty;
       const totalCost = cost * qty;
       const margin = totalValue - totalCost;
-      const marginPct = totalCost > 0 ? (margin / totalCost) * 100 : price > 0 ? 100 : 0;
+      // Margen sobre VENTA (no markup sobre costo). totalValue>0 cubre el caso
+      // cost=0 (producto "gratis" → 100%); totalValue=0 no tiene venta → 0%.
+      const marginPct = totalValue > 0 ? (margin / totalValue) * 100 : 0;
+      // ROI: métrica separada y legítima, la deja intacta.
       const roi = cost > 0 ? ((price - cost) / cost) * 100 : 0;
 
       result.push({
@@ -95,13 +98,14 @@ export function ProfitabilityDashboard() {
 
     const categories: CategoryProfit[] = Array.from(catMap.entries()).map(([name, data]) => ({
       name, ...data, margin: data.totalValue - data.totalCost,
-      marginPct: data.totalCost > 0 ? ((data.totalValue - data.totalCost) / data.totalCost) * 100 : 0,
+      marginPct: data.totalValue > 0 ? ((data.totalValue - data.totalCost) / data.totalValue) * 100 : 0,
     })).sort((a, b) => b.margin - a.margin);
 
     const totalStockValue = result.reduce((s, p) => s + p.totalValue, 0);
     const totalStockCost = result.reduce((s, p) => s + p.totalCost, 0);
     const totalStockMargin = totalStockValue - totalStockCost;
-    const avgMarginPct = totalStockCost > 0 ? (totalStockMargin / totalStockCost) * 100 : 0;
+    // Margen sobre VENTA, no sobre costo (markup). Coherente con el KPI del store.
+    const avgMarginPct = totalStockValue > 0 ? (totalStockMargin / totalStockValue) * 100 : 0;
 
     return { products: result, categories, totalStockValue, totalStockCost, totalStockMargin, avgMarginPct };
   }, [inventory, products]);
@@ -117,14 +121,69 @@ export function ProfitabilityDashboard() {
     });
   }, [transactions, dateRange]);
 
+  const cogsData = useMemo(() => {
+    const productMap = new Map<string, { cost_price?: number | null }>();
+    products.forEach(p => productMap.set(p.id, p));
+    const variantCost = new Map<string, number>();
+    inventory.forEach(v => {
+      const c = Number(v.products?.cost_price ?? productMap.get(v.product_id ?? '')?.cost_price ?? 0);
+      if (c > 0) variantCost.set(v.id, c);
+    });
+    const uncostedIds = new Set<string>();
+    let cogs = 0;
+    const cogsByUnit = new Map<string, number>();
+    const cogsByChannel = new Map<string, number>();
+    const channelOf = (o: any): string => {
+      const name = (o.customer_name || '').toLowerCase();
+      if (name.includes('revendedor') || name.includes('mayorista')) return 'MAYORISTA';
+      if (o.businessUnit === 'ROJO_SHOWROOM') return 'SHOWROOM';
+      if (o.businessUnit === 'UNIFORMES') return 'UNIFORMES';
+      if (o.businessUnit === 'RJ_CO') return 'RJ_CO';
+      return 'DIRECTO';
+    };
+    const now = new Date();
+    const inRange = (createdAt?: string | null) => {
+      if (!createdAt) return true;
+      const d = new Date(createdAt);
+      if (dateRange === 'thisMonth') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      if (dateRange === 'quarter') { const qStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1); return d >= qStart; }
+      if (dateRange === 'year') return d.getFullYear() === now.getFullYear();
+      return true;
+    };
+    orders.forEach(o => {
+      if (!inRange(o.created_at)) return;
+      const bu = o.businessUnit || 'GENERAL';
+      const channel = channelOf(o);
+      if (!cogsByUnit.has(bu)) cogsByUnit.set(bu, 0);
+      if (!cogsByChannel.has(channel)) cogsByChannel.set(channel, 0);
+      o.items?.forEach((item: any) => {
+        item.variations?.forEach((v: any) => {
+          const units = Number(v.quantityDelivered ?? v.quantityOrdered ?? v.quantity ?? 0);
+          if (units <= 0) return;
+          const vid = v.variantId ?? v.variationId;
+          if (vid) {
+            const cost = variantCost.get(vid) ?? 0;
+            cogs += units * cost;
+            cogsByUnit.set(bu, (cogsByUnit.get(bu) || 0) + units * cost);
+            cogsByChannel.set(channel, (cogsByChannel.get(channel) || 0) + units * cost);
+            if (cost === 0) uncostedIds.add(vid);
+          }
+        });
+      });
+    });
+    uncostedIds.forEach(id => console.warn(`[ProfitabilityDashboard] variante sin costo de catálogo: ${id}`));
+    return { cogs, cogsByUnit, cogsByChannel, uncostedCount: uncostedIds.size };
+  }, [orders, inventory, products, dateRange]);
+
   const treasuryProfit = useMemo(() => {
     let income = 0, expenses = 0;
     filteredTxs.forEach(tx => {
       if (tx.type === 'INCOME') income += Number(tx.amount || 0);
       if (tx.type === 'EXPENSE') expenses += Number(tx.amount || 0);
     });
-    return { income, expenses, profit: income - expenses, marginPct: income > 0 ? ((income - expenses) / income) * 100 : 0 };
-  }, [filteredTxs]);
+    const profit = income - cogsData.cogs - expenses;
+    return { income, expenses, cogs: cogsData.cogs, profit, marginPct: income > 0 ? ((income - cogsData.cogs - expenses) / income) * 100 : 0 };
+  }, [filteredTxs, cogsData]);
 
   const todayProfit = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -177,21 +236,40 @@ export function ProfitabilityDashboard() {
     const buMap = new Map<string, { revenue: number; cost: number; orders: number }>();
     orders.forEach(o => {
       const bu = o.businessUnit || 'GENERAL';
+      const d = new Date(o.created_at || '');
+      const inRange = dateRange === 'thisMonth'
+        ? d.getMonth() === new Date().getMonth() && d.getFullYear() === new Date().getFullYear()
+        : dateRange === 'quarter'
+          ? d >= new Date(new Date().getFullYear(), Math.floor(new Date().getMonth() / 3) * 3, 1)
+          : dateRange === 'year'
+            ? d.getFullYear() === new Date().getFullYear()
+            : true;
+      if (!inRange) return;
       if (!buMap.has(bu)) buMap.set(bu, { revenue: 0, cost: 0, orders: 0 });
       const entry = buMap.get(bu)!;
       entry.revenue += Number(o.total_amount || 0);
       entry.orders += 1;
-      entry.cost += Number(o.advance_payment || 0);
+      entry.cost += cogsData.cogsByUnit.get(bu) || 0;
     });
     return Array.from(buMap.entries()).map(([unit, data]) => ({
       unit, ...data, margin: data.revenue - data.cost,
       marginPct: data.revenue > 0 ? ((data.revenue - data.cost) / data.revenue) * 100 : 0,
     })).sort((a, b) => b.margin - a.margin);
-  }, [orders]);
+  }, [orders, cogsData]);
 
   const channelData = useMemo(() => {
     const chMap = new Map<string, { revenue: number; orders: number }>();
     orders.forEach(o => {
+      const d = new Date(o.created_at || '');
+      const now = new Date();
+      const inRange = dateRange === 'thisMonth'
+        ? d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
+        : dateRange === 'quarter'
+          ? d >= new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1)
+          : dateRange === 'year'
+            ? d.getFullYear() === now.getFullYear()
+            : true;
+      if (!inRange) return;
       let channel = 'DIRECTO';
       const name = (o.customer_name || '').toLowerCase();
       if (name.includes('revendedor') || name.includes('mayorista')) channel = 'MAYORISTA';
@@ -206,9 +284,9 @@ export function ProfitabilityDashboard() {
     return Array.from(chMap.entries()).map(([channel, data]) => ({
       channel, ...data,
       avgTicket: data.orders > 0 ? data.revenue / data.orders : 0,
-      margin: data.revenue * 0.35,
+      margin: data.revenue - (cogsData.cogsByChannel.get(channel) || 0),
     })).sort((a, b) => b.revenue - a.revenue);
-  }, [orders]);
+  }, [orders, cogsData]);
 
   const alerts = useMemo(() => {
     const list: { type: 'warning' | 'danger' | 'info'; message: string }[] = [];
@@ -218,6 +296,7 @@ export function ProfitabilityDashboard() {
     if (deadStock.length > 0) list.push({ type: 'danger', message: `${deadStock.length} productos con stock alto y margen bajo (dead stock potencial)` });
     if (treasuryProfit.profit < 0) list.push({ type: 'danger', message: `Tesorería con pérdida: ${ARS.format(treasuryProfit.profit)}` });
     if (todayProfit.profit < 0) list.push({ type: 'info', message: `Hoy con pérdida: ${ARS.format(todayProfit.profit)}` });
+    if (cogsData.uncostedCount > 0) list.push({ type: 'info', message: `${cogsData.uncostedCount} ítems sin costo de catálogo (COGS parcial)` });
     return list;
   }, [stockData, treasuryProfit, todayProfit]);
 
@@ -254,7 +333,7 @@ export function ProfitabilityDashboard() {
       ['PRODUCTOS POR CATEGORÍA', '', 'Valor Venta', 'Costo', 'Margen', 'Margen %'],
       ...stockData.categories.map(c => [c.name, '', String(c.totalValue), String(c.totalCost), String(c.margin), `${c.marginPct.toFixed(1)}%`]),
       [''],
-      ['UNIDADES DE NEGOCIO', '', 'Facturación', 'Señas', 'Ganancia', 'Margen %'],
+      ['UNIDADES DE NEGOCIO', '', 'Facturación', 'COGS', 'Ganancia', 'Margen %'],
       ...unitData.map(u => [u.unit, '', String(u.revenue), String(u.cost), String(u.margin), `${u.marginPct.toFixed(1)}%`]),
     ];
     const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');
@@ -341,6 +420,10 @@ export function ProfitabilityDashboard() {
             <div>
               <span className="text-[8px] font-bold text-indigo-300 uppercase">Egresos</span>
               <p className="text-lg font-black tabular-nums">{ARS.format(treasuryProfit.expenses)}</p>
+            </div>
+            <div>
+              <span className="text-[8px] font-bold text-indigo-300 uppercase">COGS</span>
+              <p className="text-lg font-black tabular-nums">{ARS.format(treasuryProfit.cogs)}</p>
             </div>
             <div>
               <span className="text-[8px] font-bold text-indigo-300 uppercase">Margen</span>

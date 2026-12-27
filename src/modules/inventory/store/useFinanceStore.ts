@@ -60,6 +60,9 @@ export interface Projection {
   label: string;
   value: number;
   confidence: 'high' | 'medium' | 'low';
+  /** Rango real [mín, máx] sobre los últimos 3 meses. Opcional: solo las
+   *  métricas de tendencia lo traen; las de pedidos/proveedores no. */
+  range?: [number, number];
 }
 
 export interface DayActivity {
@@ -77,6 +80,7 @@ export interface ReceivableOrder {
   advance_payment: number;
   balance: number;
   created_at: string | null;
+  due_date: string | null;
   business_unit?: string | null;
   days: number;
 }
@@ -120,10 +124,9 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     set({ isLoading: true });
 
     try {
-      const [treasuryRes, ordersRes, customersRes, productsRes, inventoryRes, debtsRes] = await Promise.all([
+      const [treasuryRes, ordersRes, productsRes, inventoryRes, debtsRes] = await Promise.all([
         supabase.from('treasury').select('id, type, amount, date, category, business_unit, payment_method, status').eq('company_id', companyId).order('date', { ascending: false }),
-        supabase.from('orders').select('id, total_amount, advance_payment, status, created_at, business_unit, customer_name').eq('company_id', companyId),
-        supabase.from('customers').select('id, balance, name').eq('company_id', companyId),
+        supabase.from('orders').select('id, total_amount, advance_payment, paid_amount, status, created_at, due_date, business_unit, customer_name').eq('company_id', companyId),
         supabase.from('products').select('id, name, price, cost_price, category').eq('company_id', companyId),
         supabase.from('product_variants').select('id, product_id, stock_quantity, products!inner(id, company_id, name, cost_price, price)').eq('products.company_id', companyId),
         supabase.from('supplier_debts').select('id, amount, paid_amount, due_date, status, supplier_id').eq('company_id', companyId),
@@ -131,7 +134,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
 
       const txs = (treasuryRes.data || []) as any[];
       const orders = (ordersRes.data || []) as any[];
-      const custs = (customersRes.data || []) as any[];
       const prods = (productsRes.data || []) as any[];
       const inv = (inventoryRes.data || []) as any[];
       const debts = (debtsRes.data || []) as any[];
@@ -148,8 +150,10 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       };
 
       // ===== TREASURY =====
+      // Solo tx COMPLETED (o sin status) y excluyendo TRANSFERENCIA para no inflar KPIs
+      const validTxs = txs.filter((tx: any) => (tx.status === 'COMPLETED' || !tx.status) && tx.category !== 'TRANSFERENCIA');
       let income = 0, expenses = 0;
-      txs.forEach(tx => {
+      validTxs.forEach(tx => {
         if (tx.type === 'INCOME') income += Number(tx.amount || 0);
         if (tx.type === 'EXPENSE') expenses += Number(tx.amount || 0);
       });
@@ -161,7 +165,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         monthlyMap.set(key, { income: 0, expenses: 0 });
       }
-      txs.forEach(tx => {
+      validTxs.forEach(tx => {
         const d = new Date(tx.date);
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         if (monthlyMap.has(key)) {
@@ -178,7 +182,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
 
       // ===== CATEGORY BREAKDOWN =====
       const catMap = new Map<string, { income: number; expense: number }>();
-      txs.forEach(tx => {
+      validTxs.forEach(tx => {
         const cat = tx.category || 'VARIOS';
         if (!catMap.has(cat)) catMap.set(cat, { income: 0, expense: 0 });
         const entry = catMap.get(cat)!;
@@ -191,7 +195,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
 
       // ===== BUSINESS UNIT BREAKDOWN =====
       const buMap = new Map<string, { income: number; expense: number; orders: number; revenue: number }>();
-      txs.forEach(tx => {
+      validTxs.forEach(tx => {
         const bu = tx.business_unit || 'GENERAL';
         if (!buMap.has(bu)) buMap.set(bu, { income: 0, expense: 0, orders: 0, revenue: 0 });
         const entry = buMap.get(bu)!;
@@ -210,9 +214,16 @@ export const useFinanceStore = create<FinanceState>((set) => ({
         .sort((a, b) => b.revenue - a.revenue);
 
       // ===== MONEY IN STREET =====
-      const moneyInStreet = custs.reduce((acc, c) => {
-        const b = Number(c.balance || 0);
-        return b > 0 ? acc + b : acc;
+      // Dinero en calle = saldo pendiente de los pedidos abiertos
+      // (total - avanzado - pagado). Se calcula sobre `orders` para que
+      // refleje lo que ya se cobró vía paid_amount/advance_payment, en vez de
+      // basarse en customers.balance (snapsho CRM que no se descuenta al cobrar).
+      const moneyInStreet = orders.reduce((acc: number, o: any) => {
+        if (['DELIVERED', 'CANCELLED'].includes(o.status)) return acc;
+        const total = Number(o.total_amount || 0);
+        const paid = Number(o.paid_amount || 0) + Number(o.advance_payment || 0);
+        const balance = total - paid;
+        return balance > 0 ? acc + balance : acc;
       }, 0);
 
       // ===== STOCK METRICS =====
@@ -227,7 +238,10 @@ export const useFinanceStore = create<FinanceState>((set) => ({
         }
       });
       const projectedProfit = stockValue - stockCost;
-      const avgMargin = stockCost > 0 ? (projectedProfit / stockCost) * 100 : 0;
+      // Margen sobre VENTA (no sobre costo). projectedProfit/stockCost sería
+      // markup y sobreestima; el margen comercial real es la utilidad sobre lo
+      // que se vende: (stockValue - stockCost) / stockValue.
+      const avgMargin = stockValue > 0 ? (projectedProfit / stockValue) * 100 : 0;
 
       // ===== ORDER PIPELINE =====
       const pendingOrders = orders.filter((o: any) => !['DELIVERED', 'CANCELLED'].includes(o.status));
@@ -248,22 +262,25 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       // ===== PENDING RECEIVABLES =====
       const pendingReceivables = pendingOrders.reduce((s: number, o: any) => {
         const total = Number(o.total_amount || 0);
-        const advance = Number(o.advance_payment || 0);
-        return total > advance ? s + (total - advance) : s;
+        const paid = Number(o.paid_amount || 0) + Number(o.advance_payment || 0);
+        const balance = total - paid;
+        return balance > 0 ? s + balance : s;
       }, 0);
 
       // ===== AGING RECEIVABLES =====
       const now = new Date();
       const agingReceivables: AgingBucket[] = [
+        { label: 'Por vencer', minDays: -9999, maxDays: -1, amount: 0, count: 0 },
         { label: '0-30 días', minDays: 0, maxDays: 30, amount: 0, count: 0 },
         { label: '31-60 días', minDays: 31, maxDays: 60, amount: 0, count: 0 },
         { label: '61-90 días', minDays: 61, maxDays: 90, amount: 0, count: 0 },
         { label: '90+ días', minDays: 91, maxDays: null, amount: 0, count: 0 },
       ];
       pendingOrders.forEach((o: any) => {
-        const created = new Date(o.created_at || o.date || now);
-        const days = Math.floor((now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
-        const balance = Number(o.total_amount || 0) - Number(o.advance_payment || 0);
+        const ref = new Date(o.due_date || o.created_at || o.date || now);
+        const days = Math.floor((now.getTime() - ref.getTime()) / (1000 * 60 * 60 * 24));
+        const paid = Number(o.paid_amount || 0) + Number(o.advance_payment || 0);
+        const balance = Number(o.total_amount || 0) - paid;
         if (balance <= 0) return;
         const bucket = agingReceivables.find(b => days >= b.minDays && (b.maxDays === null || days <= b.maxDays));
         if (bucket) { bucket.amount += balance; bucket.count += 1; }
@@ -274,17 +291,19 @@ export const useFinanceStore = create<FinanceState>((set) => ({
         .map((o: any) => {
           const total = Number(o.total_amount || 0);
           const advance = Number(o.advance_payment || 0);
-          const created = new Date(o.created_at || now);
+          const paid = Number(o.paid_amount || 0);
+          const ref = new Date(o.due_date || o.created_at || now);
           return {
             id: o.id,
             customer_name: o.customer_name,
             status: o.status,
             total_amount: total,
             advance_payment: advance,
-            balance: total - advance,
+            balance: total - advance - paid,
             created_at: o.created_at,
+            due_date: o.due_date,
             business_unit: o.business_unit,
-            days: Math.floor((now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24)),
+            days: Math.floor((now.getTime() - ref.getTime()) / (1000 * 60 * 60 * 24)),
           };
         })
         .filter((r) => r.balance > 0)
@@ -292,6 +311,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
 
       // ===== AGING PAYABLES =====
       const agingPayables: AgingBucket[] = [
+        { label: 'Por vencer', minDays: -9999, maxDays: -1, amount: 0, count: 0 },
         { label: '0-30 días', minDays: 0, maxDays: 30, amount: 0, count: 0 },
         { label: '31-60 días', minDays: 31, maxDays: 60, amount: 0, count: 0 },
         { label: '61-90 días', minDays: 61, maxDays: 90, amount: 0, count: 0 },
@@ -309,17 +329,33 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       });
 
       // ===== PATRIMONIO =====
+      // Patrimonio neto = Activo − Pasivo. Activo: balance (caja) + dinero en
+      // calle (cuentas por cobrar) + inventario a costo. Pasivo: deuda
+      // pendiente a proveedores (pendingPayables). No restarlo inflaba el KPI.
       const balance = income - expenses;
-      const patrimonio = balance + moneyInStreet + stockCost;
+      const patrimonio = balance + moneyInStreet + stockCost - pendingPayables;
 
       // ===== PROJECTIONS =====
+      // Base: últimos 3 meses del trend. Divisor defensivo (si el tenant
+      // todavía no llena los 3 meses, no subestimamos el promedio).
       const last3Months = monthlyTrend.slice(-3);
-      const avgIncome = last3Months.reduce((s, m) => s + m.income, 0) / 3;
-      const avgExpenses = last3Months.reduce((s, m) => s + m.expenses, 0) / 3;
+      const monthsCount = last3Months.length || 1;
+      const avg = (fn: (m: MonthlyData) => number) =>
+        last3Months.reduce((s, m) => s + fn(m), 0) / monthsCount;
+      const spread = (fn: (m: MonthlyData) => number): [number, number] =>
+        [Math.min(...last3Months.map(fn)), Math.max(...last3Months.map(fn))];
+      const avgIncome = avg(m => m.income);
+      const avgExpenses = avg(m => m.expenses);
+      const incomeRange = spread(m => m.income);
+      const expenseRange = spread(m => m.expenses);
+      const netRange: [number, number] = [
+        Math.min(...last3Months.map(m => m.income - m.expenses)),
+        Math.max(...last3Months.map(m => m.income - m.expenses)),
+      ];
       const projections: Projection[] = [
-        { label: 'Ingresos Próx. Mes (est.)', value: avgIncome, confidence: 'medium' },
-        { label: 'Egresos Próx. Mes (est.)', value: avgExpenses, confidence: 'medium' },
-        { label: 'Neto Proyectado', value: avgIncome - avgExpenses, confidence: 'medium' },
+        { label: 'Ingresos Próx. Mes (est.)', value: avgIncome, range: incomeRange, confidence: 'medium' },
+        { label: 'Egresos Próx. Mes (est.)', value: avgExpenses, range: expenseRange, confidence: 'medium' },
+        { label: 'Neto Proyectado', value: avgIncome - avgExpenses, range: netRange, confidence: 'medium' },
         { label: 'Cobro Esperado (Pedidos)', value: pendingReceivables, confidence: 'high' },
         { label: 'Pago Esperado (Proveedores)', value: pendingPayables, confidence: 'high' },
       ];

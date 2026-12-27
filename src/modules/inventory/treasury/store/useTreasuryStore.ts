@@ -44,7 +44,7 @@ export const useTreasuryStore = create<TreasuryState>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('treasury')
-        .select('id, amount, type, date, description, category, business_unit, payment_method, status, notes')
+        .select('id, amount, type, date, description, category, business_unit, payment_method, status, notes, customer_id')
         .eq('company_id', companyId)
         .order('date', { ascending: false });
       if (error) throw error;

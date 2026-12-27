@@ -245,7 +245,7 @@ export const OrderForm = memo(
             order_id: savedOrder.id,
             variant_id: v.variantId || null,
             quantity: Number(v.quantityOrdered || 0),
-            price: 0 // Nota: El form actual no trae precio por variation en Hoja de Ruta, seteamos 0 por compatibilidad
+            unit_price: 0 // Nota: El form actual no trae precio por variation en Hoja de Ruta, seteamos 0 por compatibilidad
           }))
         ).filter(item => item.variant_id && item.quantity > 0);
 

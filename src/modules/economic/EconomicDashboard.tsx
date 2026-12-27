@@ -321,6 +321,11 @@ export const EconomicDashboard = memo(function EconomicDashboard() {
                       {p.confidence === 'high' ? 'Alta' : p.confidence === 'medium' ? 'Media' : 'Baja'}
                     </span>
                   </div>
+                  {p.range && (
+                    <p className="text-[8px] font-bold tabular-nums text-slate-400">
+                      rango: {ARS.format(p.range[0])} – {ARS.format(p.range[1])}
+                    </p>
+                  )}
                   <p className="text-base font-black tabular-nums text-slate-800 dark:text-white mt-2">{ARS.format(p.value)}</p>
                 </div>
               ))}

@@ -60,7 +60,9 @@ export const CurrentAccounts = memo(() => {
     ];
     balances.forEach(b => {
       if ((b.balance || 0) <= 0) return;
-      const lastDate = b.created_at ? new Date(b.created_at) : now;
+      // Antigüedad: se calcula desde la fecha del ÚLTIMO movimiento del cliente
+      // (no desde el alta del cliente), así la deuda vencida se posiciona en el bucket correcto.
+      const lastDate = b.last_movement_at ? new Date(b.last_movement_at) : now;
       const days = Math.floor((now.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
       const bucket = buckets.find(bt => days >= bt.minDays && (bt.maxDays === null || days <= bt.maxDays));
       if (bucket) { bucket.amount += b.balance || 0; bucket.count += 1; }

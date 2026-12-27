@@ -118,9 +118,16 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
     return productVariants.find((v) => {
       const sName = v.sizes?.name || globalSizes.find((gs) => gs.id === v.size_id)?.name;
       const cName = v.colors?.name || globalColors.find((gc) => gc.id === v.color_id)?.name;
-      return sName === sizeName && cName === colorName;
+      return String(sName).toLowerCase() === String(sizeName).toLowerCase() &&
+             String(cName).toLowerCase() === String(colorName).toLowerCase();
     });
   };
+
+  const isColorGlobal = (colorName: string) =>
+    globalColors.some((gc) => String(gc.name).toLowerCase() === String(colorName).toLowerCase());
+
+  const isSizeGlobal = (sizeName: string) =>
+    globalSizes.some((gs) => String(gs.name).toLowerCase() === String(sizeName).toLowerCase());
 
   const handleSave = () => {
     const newVars: VariationPayload[] = [];
@@ -135,12 +142,19 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
           );
           const variant = findVariant(size as string, color as string);
 
-          if (!variant) {
+          // Only a true "ghost" when the dimension itself is NOT registered globally.
+          // If color & size exist in the global catalog, the combination is valid
+          // (it just needs to be created for this product) and saves without warning.
+          const isTrueGhost = !variant && (!isColorGlobal(color as string) || !isSizeGlobal(size as string));
+          if (isTrueGhost) {
             hasGhostVariants = true;
           }
 
-          const finalSizeId = variant?.size_id || globalSizes.find((gs) => gs.name === size)?.id || "";
-          const finalColorId = variant?.color_id || globalColors.find((gc) => gc.name === color)?.id || "";
+          const globalSizeObj = globalSizes.find((gs) => String(gs.name).toLowerCase() === String(size).toLowerCase());
+          const globalColorObj = globalColors.find((gc) => String(gc.name).toLowerCase() === String(color).toLowerCase());
+
+          const finalSizeId = variant?.size_id || globalSizeObj?.id || "";
+          const finalColorId = variant?.color_id || globalColorObj?.id || "";
 
           newVars.push({
             id: existing ? existing.id : crypto.randomUUID(),
@@ -159,8 +173,8 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
     if (hasGhostVariants) {
       Swal.fire({
         icon: 'warning',
-        title: 'Variante No Registrada',
-        text: 'Has seleccionado cantidades para un cruce de Talle/Color que no existe formalmente en el Inventario. Estas cantidades no podrán descontar stock real hasta que la variante sea creada en el Catálogo.',
+        title: 'Combinación No Registrada',
+        text: 'Has seleccionado cantidades para un cruce de Talle/Color donde el Talle o el Color no existen en el Catálogo global. Estas cantidades no podrán descontar stock real hasta que la variante sea creada en el Catálogo.',
         confirmButtonText: 'Entendido, Guardar Igual',
         showCancelButton: true,
         cancelButtonText: 'Revisar'

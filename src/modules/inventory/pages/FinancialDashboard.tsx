@@ -24,6 +24,10 @@ export const FinancialDashboard = memo(() => {
   const { products, inventory, fetchAllCatalogs } = useCatalogStore();
   const { transactions, fetchTransactions, updateTransaction, deleteTransaction, transferBetweenAccounts } = useTreasuryStore();
   const { balances, fetchBalances } = useCrmStore();
+  // Proyección de flujo neto con su rango real [mín, máx] de los últimos 3 meses.
+  const netFlow = projections.find(p => p.label === 'Neto Proyectado');
+  const netFlowRange = netFlow?.range;
+  const netFlowValue = netFlow?.value ?? 0;
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [showTxModal, setShowTxModal] = useState(false);
@@ -662,7 +666,7 @@ export const FinancialDashboard = memo(() => {
                         <td className="p-3 text-right tabular-nums font-medium">{ARS.format(r.total_amount)}</td>
                         <td className="p-3 text-right tabular-nums font-medium text-emerald-600">{ARS.format(r.advance_payment)}</td>
                         <td className="p-3 text-right tabular-nums font-black text-rose-600">{ARS.format(r.balance)}</td>
-                        <td className="p-3 text-right tabular-nums font-bold text-slate-400">{r.days}d</td>
+                        <td className="p-3 text-right tabular-nums font-bold text-slate-400">{r.days < 0 ? <span title="Aún no vencido">vence en {Math.abs(r.days)}d</span> : `${r.days}d`}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -758,6 +762,11 @@ export const FinancialDashboard = memo(() => {
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{p.label}</span>
                   </div>
                   <div className="flex items-center gap-3">
+                    {p.range && (
+                      <span className="text-[8px] font-bold tabular-nums text-slate-400" title="Rango real: mes más bajo / mes más alto de los últimos 3 meses">
+                        {ARS.format(p.range[0])} – {ARS.format(p.range[1])}
+                      </span>
+                    )}
                     <span className={`text-sm font-black tabular-nums ${p.value >= 0 ? 'text-slate-900 dark:text-white' : 'text-red-500'}`}>{ARS.format(p.value)}</span>
                     <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded ${confColor(p.confidence)}`}>
                       {p.confidence === 'high' ? 'ALTA' : p.confidence === 'medium' ? 'MEDIA' : 'BAJA'}
@@ -768,28 +777,27 @@ export const FinancialDashboard = memo(() => {
             </div>
           </div>
 
-          {/* Cash Flow Projection */}
+          {/* Cash Flow Projection — rango real de los últimos 3 meses */}
           <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 shadow-sm">
-            <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-4">Flujo de Caja Estimado (Próx. 3 Meses)</h3>
-            <div className="grid grid-cols-3 gap-4">
-              {[0, 1, 2].map(i => {
-                const d = new Date(); d.setMonth(d.getMonth() + i + 1);
-                const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-                const avgIncome = projections.find(p => p.label.includes('Ingresos'))?.value || 0;
-                const avgExpense = projections.find(p => p.label.includes('Egresos'))?.value || 0;
-                const net = avgIncome - avgExpense;
-                return (
-                  <div key={i} className="bg-slate-50 dark:bg-slate-700 rounded-xl p-4 border border-slate-200 dark:border-slate-600">
-                    <span className="text-[8px] font-black uppercase text-slate-400 tracking-widest">{label}</span>
-                    <p className={`text-lg font-black tabular-nums mt-2 ${net >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{ARS.format(net)}</p>
-                    <div className="flex gap-3 mt-1">
-                      <span className="text-[8px] text-emerald-500 font-bold">+{ARS.format(avgIncome)}</span>
-                      <span className="text-[8px] text-red-400 font-bold">-{ARS.format(avgExpense)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-4">Flujo de Caja Neto (rango últimos 3 meses)</h3>
+            {netFlowRange ? (
+              <div className="grid grid-cols-3 gap-4">
+                <div className="bg-red-50 dark:bg-red-900/20 rounded-xl p-4 border border-red-100 dark:border-red-900/40">
+                  <span className="text-[8px] font-black uppercase text-red-400 tracking-widest">Peor mes</span>
+                  <p className="text-lg font-black tabular-nums mt-2 text-red-500">{ARS.format(netFlowRange[0])}</p>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-700 rounded-xl p-4 border border-slate-200 dark:border-slate-600">
+                  <span className="text-[8px] font-black uppercase text-slate-400 tracking-widest">Estimado</span>
+                  <p className={`text-lg font-black tabular-nums mt-2 ${netFlowValue >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{ARS.format(netFlowValue)}</p>
+                </div>
+                <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl p-4 border border-emerald-100 dark:border-emerald-900/40">
+                  <span className="text-[8px] font-black uppercase text-emerald-500 tracking-widest">Mejor mes</span>
+                  <p className="text-lg font-black tabular-nums mt-2 text-emerald-600">{ARS.format(netFlowRange[1])}</p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">Sin histórico suficiente para proyectar un rango.</p>
+            )}
           </div>
         </div>
       )}

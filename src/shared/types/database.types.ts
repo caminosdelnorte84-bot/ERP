@@ -3220,6 +3220,7 @@ export type Database = {
           category: string | null
           company_id: string | null
           created_at: string | null
+          customer_id: string | null
           date: string | null
           description: string | null
           id: string
@@ -3235,6 +3236,7 @@ export type Database = {
           category?: string | null
           company_id?: string | null
           created_at?: string | null
+          customer_id?: string | null
           date?: string | null
           description?: string | null
           id?: string
@@ -3249,6 +3251,7 @@ export type Database = {
           category?: string | null
           company_id?: string | null
           created_at?: string | null
+          customer_id?: string | null
           date?: string | null
           description?: string | null
           id?: string
@@ -3257,7 +3260,15 @@ export type Database = {
           status?: string | null
           type?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fk_treasury_customer_id"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       worker_tasks: {
         Row: {
