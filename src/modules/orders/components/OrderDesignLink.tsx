@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef } from 'react';
-import { ScanSearch, ShieldAlert, ImageOff, Plus, Upload, X } from 'lucide-react';
+import { ScanSearch, ShieldAlert, ImageOff, Plus, Upload, X, ChevronDown } from 'lucide-react';
 import { useSublimationStore } from '../../sublimation/store/useSublimationStore';
 import { usePrintModelStore } from '../../printrepo/store/usePrintModelStore';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { supabase } from '../../../lib/supabase';
+import { DESIGN_BUCKET } from '../../../shared/utils/designStorage';
 import {
   PRODUCT_PRESETS,
   loadImageInfo,
@@ -16,6 +17,7 @@ export interface OrderDesignMeta {
   designId: string | null;
   productName: string | null;
   modelId: string | null;
+  quantity: number;
   verdict: PreflightVerdict | null;
   clientApproved: boolean;
 }
@@ -38,13 +40,13 @@ async function uploadDesignImage(
   const path = `${companyId}/${fileName}`;
 
   const { error } = await supabase.storage
-    .from('designs')
+    .from(DESIGN_BUCKET)
     .upload(path, file, { upsert: true });
 
   if (error) throw error;
 
   const { data: urlData } = supabase.storage
-    .from('designs')
+    .from(DESIGN_BUCKET)
     .getPublicUrl(path);
 
   return { ref: path, url: urlData.publicUrl };
@@ -68,6 +70,7 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
   useEffect(() => {
     if (!designs || designs.length === 0) void fetchDesigns();
     if (!models || models.length === 0) void fetchModels();
+    console.log('OrderDesignLink debug:', { companyId, designs: designs?.length, models: models?.length });
   }, [designs, fetchDesigns, models, fetchModels]);
 
   // Focus trap and Escape key handling for modal
@@ -117,6 +120,7 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
   }, [showCreateModal]);
 
   const selected = designs?.find((d) => d.id === value.designId) || null;
+  const selectedModel = models?.find((m) => m.id === value.modelId) || null;
 
   useEffect(() => {
     let alive = false;
@@ -156,23 +160,6 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
     designs?.some((d) => d.id === value.designId && d.pod_permitido === false) ?? false;
 
   const licenseUnknown = !!selected && selected.pod_permitido !== true;
-
-  const handleDesignChange = (id: string) => {
-    onChange({
-      designId: id || null,
-      productName: id ? value.productName : null,
-      verdict: null,
-      clientApproved: false,
-    });
-    if (!id) {
-      setDpiInfo(null);
-      setAnalysisError(null);
-    }
-  };
-
-  const handleProductChange = (label: string) => {
-    onChange({ ...value, productName: label || null, verdict: null });
-  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -249,33 +236,130 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
 
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <select
-              value={value.designId || ''}
-              onChange={(e) => onChange({ designId: e.target.value || null, modelId: null, productName: e.target.value ? value.productName : null, verdict: null, clientApproved: false })}
-              className={INPUT_CLASS}
-            >
-              <option value="">Diseño Sublimación...</option>
-              {(designs || [])
-                .filter((d) => d.pod_permitido !== false)
-                .map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} {d.pod_permitido ? ' ✅' : ''}
-                  </option>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => onChange({ designId: null, modelId: null, productName: null, verdict: null, clientApproved: false })}
+                className={`flex items-center justify-between w-full p-3 rounded-2xl border ${value.designId ? 'border-violet-500 bg-violet-50/50' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'} text-slate-900 dark:text-white text-sm font-bold focus:ring-2 focus:ring-violet-500`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {selected?.imagen ? (
+                    <img
+                      src={selected.imagen}
+                      alt="Vista previa del diseño"
+                      className="w-10 h-10 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 shrink-0 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center">
+                      <ImageOff className="w-5 h-5 text-slate-400" />
+                    </div>
+                  )}
+                  <span className="truncate">
+                    {selected?.name ?? 'Diseño Sublimación...'}
+                  </span>
+                </div>
+                <ChevronDown className="w-4 h-4 shrink-0 text-slate-400" />
+              </button>
+
+              <ul className="absolute z-50 mt-1 w-full max-h-60 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl overflow-y-auto text-sm">
+                <li onClick={() => onChange({ designId: null, modelId: null, productName: null, verdict: null, clientApproved: false })}>
+                  <button
+                    type="button"
+                    className="flex items-center justify-between w-full p-3 text-left border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors"
+                  >
+                    <span className="text-slate-400 font-medium">Ninguno (Limpiar selección)</span>
+                  </button>
+                </li>
+                {(designs || [])
+                  .filter((d) => d.pod_permitido !== false)
+                  .map((d) => (
+                    <li key={d.id} onClick={() => onChange({ designId: d.id, modelId: null, productName: value.productName, verdict: null, clientApproved: false })}>
+                      <button
+                        type="button"
+                        className={`flex items-center justify-between w-full p-3 text-left border-b border-slate-100 dark:border-slate-800/50 last:border-0 ${value.designId === d.id ? 'bg-violet-50 dark:bg-violet-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-900'} transition-colors`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {d.imagen ? (
+                            <img
+                              src={d.imagen}
+                              alt={`Vista previa de ${d.name}`}
+                              className="w-10 h-10 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 shrink-0 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center">
+                              <ImageOff className="w-5 h-5 text-slate-400" />
+                            </div>
+                          )}
+                          <span className="truncate text-slate-900 dark:text-white font-medium">{d.name} {d.pod_permitido ? ' ✅' : ''}</span>
+                        </div>
+                        {value.designId === d.id && (
+                          <span className="text-[10px] text-violet-600 dark:text-violet-400 font-bold bg-violet-50 dark:bg-violet-950/30 px-2 py-0.5 rounded-full">Seleccionado</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                {((designs || []).filter((d) => d.pod_permitido !== false).length === 0) && (
+                  <li className="p-3 text-center text-slate-400 text-xs font-bold">Sin diseños de sublimación disponibles</li>
+                )}
+              </ul>
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => onChange({ modelId: null, designId: null, productName: null, verdict: null, clientApproved: false })}
+                className={`flex items-center justify-between w-full p-3 rounded-2xl border ${value.modelId ? 'border-blue-500 bg-blue-50/50' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'} text-slate-900 dark:text-white text-sm font-bold focus:ring-2 focus:ring-blue-500`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {selectedModel?.imagen ? (
+                    <img
+                      src={selectedModel.imagen}
+                      alt="Vista previa del modelo"
+                      className="w-10 h-10 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 shrink-0 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center">
+                      <ImageOff className="w-5 h-5 text-slate-400" />
+                    </div>
+                  )}
+                  <span className="truncate">
+                    {selectedModel?.name ?? 'Modelo 3D...'}
+                  </span>
+                </div>
+                <ChevronDown className="w-4 h-4 shrink-0 text-slate-400" />
+              </button>
+
+              <ul className="absolute z-50 mt-1 w-full max-h-60 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl overflow-y-auto text-sm">
+                {(models || []).map((m) => (
+                  <li key={m.id} onClick={() => onChange({ modelId: m.id, designId: null, productName: null, verdict: null, clientApproved: false })}>
+                    <button
+                      type="button"
+                      className={`flex items-center justify-between w-full p-3 text-left border-b border-slate-100 dark:border-slate-800/50 last:border-0 ${value.modelId === m.id ? 'bg-blue-50 dark:bg-blue-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-900'} transition-colors`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {m.imagen ? (
+                          <img
+                            src={m.imagen}
+                            alt={`Vista previa de ${m.name}`}
+                            className="w-10 h-10 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 shrink-0 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center">
+                            <ImageOff className="w-5 h-5 text-slate-400" />
+                          </div>
+                        )}
+                        <span className="truncate text-slate-900 dark:text-white font-medium">{m.name}</span>
+                      </div>
+                      {value.modelId === m.id && (
+                        <span className="text-[10px] text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-950/30 px-2 py-0.5 rounded-full">Seleccionado</span>
+                      )}
+                    </button>
+                  </li>
                 ))}
-            </select>
-            <select
-              value={value.modelId || ''}
-              onChange={(e) => onChange({ modelId: e.target.value || null, designId: null, productName: null, verdict: null, clientApproved: false })}
-              className={INPUT_CLASS}
-            >
-              <option value="">Modelo 3D...</option>
-              {(models || [])
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-            </select>
+                {(models?.length ?? 0) === 0 && (
+                  <li className="p-3 text-center text-slate-400 text-xs font-bold">Sin modelos 3D disponibles</li>
+                )}
+              </ul>
+            </div>
           </div>
 
           <select
@@ -291,6 +375,81 @@ export const OrderDesignLink = ({ value, onChange }: OrderDesignLinkProps) => {
               </option>
             ))}
           </select>
+
+          <div>
+            <label
+              htmlFor="order-design-quantity"
+              className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1 block mb-1"
+            >
+              Cantidad a producir
+            </label>
+            <input
+              id="order-design-quantity"
+              type="number"
+              min={1}
+              step={1}
+              value={value.quantity}
+              disabled={!value.designId && !value.modelId}
+              onChange={(e) => onChange({ ...value, quantity: Math.max(1, Number(e.target.value) || 1) })}
+              className={`${INPUT_CLASS} disabled:opacity-40`}
+            />
+            {(value.designId || value.modelId) && (
+              <p className="text-[10px] font-bold text-slate-400 mt-1">
+                {value.quantity} {value.quantity === 1 ? 'pieza' : 'piezas'} a producir
+              </p>
+            )}
+          </div>
+
+          {(selected || selectedModel) && (
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/60 dark:bg-slate-950/40 border border-violet-100 dark:border-violet-900/30">
+              {(() => {
+                const img = selected?.imagen ?? selectedModel?.imagen;
+                const meta = selected
+                  ? [
+                      selected.dimensions && `Dimensión: ${selected.dimensions}`,
+                      selected.file_format && `Formato: ${selected.file_format}`,
+                      selected.license_type && `Licencia: ${selected.license_type}`,
+                      selected.pod_nivel && `POD: ${selected.pod_nivel}`,
+                    ]
+                  : selectedModel
+                    ? [
+                        selectedModel.material && `Material: ${selectedModel.material}`,
+                        selectedModel.layer_height != null && `Altura: ${selectedModel.layer_height}`,
+                        selectedModel.infill != null && `Relleno: ${selectedModel.infill}%`,
+                        selectedModel.estimated_grams != null && `Peso: ~${selectedModel.estimated_grams}g`,
+                        selectedModel.estimated_time_hours != null && `Tiempo: ~${selectedModel.estimated_time_hours}h`,
+                      ]
+                    : [];
+                return (
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-14 h-14 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
+                      {img ? (
+                        <img
+                          src={img}
+                          alt={selected ? 'Vista previa del diseño' : 'Vista previa del modelo'}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageOff className="w-5 h-5 text-slate-300" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-violet-500">
+                        {selected ? 'Sublimación' : 'Impresión 3D'} · {selected?.name ?? selectedModel?.name}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        {meta.map((t, i) => (
+                          <span key={i} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
 
         {podLocked && (

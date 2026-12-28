@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Trash2, Minus, Plus } from 'lucide-react';
-import { ARS } from '../../../shared/utils/format';
+import { ARS_2 } from '../../../shared/utils/format';
 import { cn } from '../../../shared/utils/cn';
 
 interface CartItemCardProps {
@@ -74,10 +74,10 @@ export const CartItemCard = memo(({ item, onRemove, onUpdateQty }: CartItemCardP
       </div>
       <div className="text-right">
         <p className="text-[9px] text-slate-400 font-medium">
-          {item.qty} x {ARS.format(item.price)}
+          {item.qty} x {ARS_2.format(item.price)}
         </p>
         <p className="font-black text-xs text-slate-900 dark:text-white tabular-nums">
-          {ARS.format(item.price * item.qty)}
+          {ARS_2.format(item.price * item.qty)}
         </p>
       </div>
     </div>

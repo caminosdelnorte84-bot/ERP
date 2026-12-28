@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.print_model_files (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid REFERENCES public.companies(id) ON DELETE CASCADE,
   model_id uuid NOT NULL REFERENCES public.print_models(id) ON DELETE CASCADE,
-  kind text NOT NULL DEFAULT 'gcode' CHECK (kind IN ('stl', 'gcode')),
+  kind text NOT NULL DEFAULT 'gcode' CHECK (kind IN ('stl', 'gcode', 'original')),
   printer_name text,
   file_name text NOT NULL,
   storage_path text NOT NULL,

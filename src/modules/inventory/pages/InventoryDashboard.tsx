@@ -14,28 +14,40 @@ function stockStatus(qty: number) {
 
 type Tab = 'todos' | 'stock-bajo' | 'movimientos';
 
+interface VariantDraft {
+  size_id: string;
+  color_id: string;
+  stock: string;
+}
+
 interface NewProductForm {
   name: string;
   category: string;
   price: string;
   cost_price: string;
   sku: string;
-  size_id: string;
-  color_id: string;
-  initial_stock: string;
+  variants: VariantDraft[];
 }
+
+const EMPTY_VARIANT: VariantDraft = { size_id: '', color_id: '', stock: '0' };
 
 const EMPTY_FORM: NewProductForm = {
   name: '', category: '', price: '', cost_price: '', sku: '',
-  size_id: '', color_id: '', initial_stock: '0',
+  variants: [{ ...EMPTY_VARIANT }],
 };
+
+// Coherent auto-SKU: first two words of the name, uppercase, no accents (e.g. "Remera Básica" -> REMER-BASIC)
+function buildSku(name: string) {
+  const words = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  return words.slice(0, 2).join('-').slice(0, 20);
+}
 
 export const InventoryDashboard = memo(() => {
   const {
     products, sizes, colors,
     fetchProducts, fetchCatalogs, reserveStock, processPersonalization,
     adjustStock, getStockMovements, createProduct, createVariant,
-    createSize, createColor, deleteVariant, updateProduct,
+    createSize, createColor, seedKidsSizes, deleteVariant, updateProduct,
   } = useInventoryStore();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -103,16 +115,21 @@ export const InventoryDashboard = memo(() => {
         category: form.category.trim() || undefined,
         price: form.price ? Number(form.price) : undefined,
         cost_price: form.cost_price ? Number(form.cost_price) : undefined,
-        sku: form.sku.trim() || undefined,
+        sku: form.sku.trim() || buildSku(form.name.trim()) || undefined,
       });
-      const stock = Number(form.initial_stock) || 0;
-      // Always create initial variant so product appears in table (INNER JOIN product_variants)
-      await createVariant({
-        product_id: productId,
-        size_id: form.size_id || null,
-        color_id: form.color_id || null,
-        stock_quantity: stock,
-      });
+      // One variant per row: same garment, different size/color combos
+      const seen = new Set<string>();
+      for (const v of form.variants) {
+        const key = `${v.size_id}|${v.color_id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await createVariant({
+          product_id: productId,
+          size_id: v.size_id || null,
+          color_id: v.color_id || null,
+          stock_quantity: Number(v.stock) || 0,
+        });
+      }
       setShowNewProduct(false);
       setForm(EMPTY_FORM);
       Swal.fire({ title: 'Producto creado', icon: 'success', timer: 1500, showConfirmButton: false });
@@ -133,6 +150,16 @@ export const InventoryDashboard = memo(() => {
       Swal.fire('Error', err?.message || 'No se pudo crear el talle', 'error');
     }
   }, [newSizeName, createSize]);
+
+  const handleSeedKidsSizes = useCallback(async () => {
+    try {
+      const n = await seedKidsSizes();
+      if (n > 0) Swal.fire({ title: `${n} talles de niño cargados`, icon: 'success', timer: 1500, showConfirmButton: false });
+      else Swal.fire({ title: 'Los 8 talles ya estaban cargados', icon: 'info', timer: 1500, showConfirmButton: false });
+    } catch (err: any) {
+      Swal.fire('Error', err?.message || 'No se pudieron cargar los talles de niño', 'error');
+    }
+  }, [seedKidsSizes]);
 
   const handleCreateColor = useCallback(async () => {
     if (!newColorName.trim()) return;
@@ -469,8 +496,11 @@ export const InventoryDashboard = memo(() => {
                 </div>
                 <div>
                   <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">SKU</label>
-                  <input type="text" value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value })} placeholder="Opcional"
+                  <input type="text" value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value })} placeholder="Auto: 2 primeras palabras"
                     className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors uppercase" />
+                  {!form.sku.trim() && form.name.trim() && (
+                    <p className="text-[9px] font-bold text-slate-400 mt-1 uppercase">Se usará: <span className="text-brand">{buildSku(form.name.trim())}</span></p>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -486,29 +516,36 @@ export const InventoryDashboard = memo(() => {
                 </div>
               </div>
               <div className="border-t border-slate-200 dark:border-slate-700 pt-3">
-                <p className="text-[9px] font-black uppercase text-brand tracking-widest mb-2">Variante Inicial (Opcional)</p>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Talle</label>
-                    <select value={form.size_id} onChange={e => setForm({ ...form, size_id: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors">
-                      <option value="">Sin talle</option>
-                      {sizes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Color</label>
-                    <select value={form.color_id} onChange={e => setForm({ ...form, color_id: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors">
-                      <option value="">Sin color</option>
-                      {colors.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Stock Inicial</label>
-                    <input type="number" min="0" value={form.initial_stock} onChange={e => setForm({ ...form, initial_stock: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors" />
-                  </div>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[9px] font-black uppercase text-brand tracking-widest">Talles / Colores (opcional)</p>
+                  <button type="button" onClick={() => setForm({ ...form, variants: [...form.variants, { ...EMPTY_VARIANT }] })}
+                    className="text-[9px] font-black uppercase text-brand hover:opacity-70 transition-opacity flex items-center gap-1">
+                    <Plus className="w-3 h-3" /> Agregar talle
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {form.variants.map((v, i) => (
+                    <div key={i} className="grid grid-cols-[1fr_1fr_64px_28px] gap-2 items-center">
+                      <select value={v.size_id} onChange={e => setForm({ ...form, variants: form.variants.map((x, xi) => xi === i ? { ...x, size_id: e.target.value } : x) })}
+                        className="w-full px-2 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-medium text-slate-700 dark:text-white focus:border-brand transition-colors">
+                        <option value="">Talle</option>
+                        {sizes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                      <select value={v.color_id} onChange={e => setForm({ ...form, variants: form.variants.map((x, xi) => xi === i ? { ...x, color_id: e.target.value } : x) })}
+                        className="w-full px-2 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-medium text-slate-700 dark:text-white focus:border-brand transition-colors">
+                        <option value="">Color</option>
+                        {colors.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                      <input type="number" min="0" value={v.stock} placeholder="0"
+                        onChange={e => setForm({ ...form, variants: form.variants.map((x, xi) => xi === i ? { ...x, stock: e.target.value } : x) })}
+                        className="w-full px-2 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-medium text-slate-700 dark:text-white focus:border-brand transition-colors" />
+                      <button type="button" disabled={form.variants.length === 1}
+                        onClick={() => setForm({ ...form, variants: form.variants.filter((_, xi) => xi !== i) })}
+                        className="p-1.5 text-slate-400 hover:text-red-500 disabled:opacity-30 transition-colors rounded-lg hover:bg-red-500/10">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -528,6 +565,9 @@ export const InventoryDashboard = memo(() => {
             <input type="text" value={newSizeName} onChange={e => setNewSizeName(e.target.value)} placeholder="Ej: S, M, L, XL, 42..."
               className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors uppercase mb-4"
               onKeyDown={e => e.key === 'Enter' && handleCreateSize()} autoFocus />
+            <button onClick={handleSeedKidsSizes} className="w-full mb-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-dashed border-slate-300 dark:border-slate-600 py-2 rounded-xl text-[10px] font-bold text-slate-600 dark:text-slate-300 transition-colors">
+              ⚡ Cargar talles de niño (NIÑO 2, 4, 6…16)
+            </button>
             <div className="flex gap-2">
               <button onClick={() => setShowNewSize(false)} className="flex-1 bg-slate-100 dark:bg-slate-800 py-2 rounded-xl text-xs font-black uppercase">Cancelar</button>
               <button onClick={handleCreateSize} disabled={!newSizeName.trim()} className="flex-1 bg-brand text-white py-2 rounded-xl text-xs font-black uppercase disabled:opacity-40 transition-colors transition-transform active:scale-95">Crear</button>

@@ -10,6 +10,20 @@ export const USD = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 2,
 });
 
+/**
+ * ARS con centavos para documentos (recibos, cotizaciones):
+ * siempre 2 decimales — 105234.5 → "$105.234,50".
+ */
+export const ARS_2 = new Intl.NumberFormat('es-AR', {
+  style: 'currency',
+  currency: 'ARS',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Monto con centavos: formatAmount(105234.5) → "$105.234,50" */
+export const formatAmount = (n: number) => ARS_2.format(n);
+
 export const formatNumber = (n: number) => n.toLocaleString('es-AR');
 
 export const formatPercent = (n: number) => `${n.toFixed(1)}%`;

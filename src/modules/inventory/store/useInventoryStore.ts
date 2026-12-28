@@ -69,6 +69,7 @@ interface InventoryStore {
   createProduct: (data: NewProductData) => Promise<string>;
   createVariant: (data: NewVariantData) => Promise<boolean>;
   createSize: (name: string) => Promise<string>;
+  seedKidsSizes: () => Promise<number>;
   createColor: (name: string, hex?: string) => Promise<string>;
   deleteVariant: (variantId: string) => Promise<boolean>;
   updateProduct: (productId: string, updates: Partial<NewProductData>) => Promise<boolean>;
@@ -228,6 +229,8 @@ export const useInventoryStore = create<InventoryStore>((set, get) => ({
         sku: data.sku ?? '',
         company_id: companyId,
         minStock: 0,
+        stock: 0,
+        variations: [],
         status: 'active',
       }])
       .select('id')
@@ -261,6 +264,17 @@ export const useInventoryStore = create<InventoryStore>((set, get) => ({
     if (error) throw error;
     set(state => ({ sizes: [...state.sizes, data].sort((a, b) => a.name.localeCompare(b.name)) }));
     return data.id;
+  },
+
+  seedKidsSizes: async () => {
+    const names = [2, 4, 6, 8, 10, 12, 14, 16].map(n => `NIÑO ${n}`);
+    const existing = new Set(get().sizes.map(s => s.name));
+    const missing = names.filter(n => !existing.has(n));
+    if (missing.length === 0) return 0;
+    const { error } = await supabase.from('sizes').insert(missing.map(name => ({ name })));
+    if (error) throw error;
+    await get().fetchCatalogs();
+    return missing.length;
   },
 
   createColor: async (name, hex_code = '#000000') => {

@@ -4,7 +4,9 @@ export interface Env {
   GEMINI_API_KEY: string;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
   WHATSAPP_VERIFY_TOKEN: string;
+  WHATSAPP_APP_SECRET: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 }
 
@@ -566,6 +568,9 @@ const verifyWhatsappSignature = async (
   signature: string,
   secret: string
 ): Promise<boolean> => {
+  const digest = signature.startsWith('sha256=') ? signature.slice(7) : '';
+  if (!/^[\da-f]{64}$/i.test(digest) || !secret) return false;
+
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     'raw',
@@ -575,7 +580,7 @@ const verifyWhatsappSignature = async (
     ['verify']
   );
 
-  const sigBytes = hexToBytes(signature.replace('sha256=', ''));
+  const sigBytes = hexToBytes(digest);
   return await crypto.subtle.verify(
     'HMAC',
     key,
@@ -584,7 +589,37 @@ const verifyWhatsappSignature = async (
   );
 };
 
-async function handleWhatsappWebhook(request: Request, env: Env): Promise<Response> {
+const restUrl = (supabaseUrl: string, table: string, params: Record<string, string>): string => {
+  const url = new URL(`/rest/v1/${table}`, supabaseUrl);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.toString();
+};
+
+const serviceHeaders = (serviceRoleKey: string, extra: Record<string, string> = {}) => ({
+  apikey: serviceRoleKey,
+  Authorization: `Bearer ${serviceRoleKey}`,
+  ...extra,
+});
+
+interface WhatsAppMessage {
+  id?: string;
+  from?: string;
+  timestamp?: string;
+  text?: { body?: string };
+}
+
+interface WhatsAppWebhookBody {
+  entry?: Array<{
+    changes?: Array<{
+      value?: {
+        metadata?: { display_phone_number?: string };
+        messages?: WhatsAppMessage[];
+      };
+    }>;
+  }>;
+}
+
+export async function handleWhatsappWebhook(request: Request, env: Env): Promise<Response> {
   if (request.method === 'GET') {
     const url = new URL(request.url);
     const mode = url.searchParams.get('hub.mode');
@@ -598,16 +633,19 @@ async function handleWhatsappWebhook(request: Request, env: Env): Promise<Respon
   }
 
   if (request.method === 'POST') {
-    // Verificación de firma
+    if (!env.WHATSAPP_APP_SECRET || !env.SUPABASE_SERVICE_ROLE_KEY) {
+      return new Response('Webhook is not configured', { status: 503 });
+    }
+
     const signature = request.headers.get('X-Hub-Signature-256');
     if (!signature) return new Response('Forbidden: No signature', { status: 403 });
 
     const bodyText = await request.text();
-    const isValid = await verifyWhatsappSignature(bodyText, signature, env.WHATSAPP_VERIFY_TOKEN);
+    const isValid = await verifyWhatsappSignature(bodyText, signature, env.WHATSAPP_APP_SECRET);
     if (!isValid) return new Response('Forbidden: Invalid signature', { status: 403 });
 
     try {
-      const body = JSON.parse(bodyText);
+      const body = JSON.parse(bodyText) as WhatsAppWebhookBody;
       const entry = body.entry?.[0];
       const change = entry?.changes?.[0];
       const value = change?.value;
@@ -618,80 +656,85 @@ async function handleWhatsappWebhook(request: Request, env: Env): Promise<Respon
       const from = message.from;
       const text = message.text?.body || '';
       const companyPhone = value.metadata?.display_phone_number;
-
-      const companyRes = await fetch(
-        `${env.SUPABASE_URL}/rest/v1/companies?phone=eq.${companyPhone}&select=id`,
-        { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } }
-      );
-      const companies = await companyRes.json() as any[];
-      let companyId: string;
-
-      if (companies.length > 0) {
-        companyId = companies[0].id;
-      } else {
-        const allCompaniesRes = await fetch(
-          `${env.SUPABASE_URL}/rest/v1/companies?select=id&limit=1`,
-          { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } }
-        );
-        const allCompanies = await allCompaniesRes.json() as any[];
-        if (allCompanies.length === 0) return new Response('No company found', { status: 200 });
-        companyId = allCompanies[0].id;
+      if (!from || !message.id || !companyPhone) {
+        return new Response('Invalid WhatsApp message payload', { status: 400 });
       }
 
-      const customerRes = await fetch(
-        `${env.SUPABASE_URL}/rest/v1/customers?whatsapp_id=eq.${from}&select=id`,
-        { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } }
-      );
-      const customers = await customerRes.json() as any[];
+      const companyRes = await fetch(restUrl(env.SUPABASE_URL, 'companies', {
+        select: 'id',
+        phone: `eq.${companyPhone}`,
+      }), {
+        headers: serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY),
+      });
+      if (!companyRes.ok) throw new Error(`Company lookup failed (HTTP ${companyRes.status}).`);
+      const companies = await companyRes.json() as Array<{ id: string }>;
+      if (companies.length !== 1) {
+        console.error(`WhatsApp number maps to ${companies.length} companies.`);
+        return new Response('WhatsApp number is not mapped to exactly one company', { status: 422 });
+      }
+      const companyId = companies[0].id;
+
+      const customerRes = await fetch(restUrl(env.SUPABASE_URL, 'customers', {
+        select: 'id',
+        company_id: `eq.${companyId}`,
+        whatsapp_id: `eq.${from}`,
+      }), {
+        headers: serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY),
+      });
+      if (!customerRes.ok) throw new Error(`Customer lookup failed (HTTP ${customerRes.status}).`);
+      const customers = await customerRes.json() as Array<{ id: string }>;
       let customerId: string;
 
-      if (customers.length > 0) {
+      if (customers.length > 1) {
+        throw new Error('Multiple WhatsApp customers found for one company and phone number.');
+      }
+      if (customers.length === 1) {
         customerId = customers[0].id;
       } else {
-        const createRes = await fetch(
-          `${env.SUPABASE_URL}/rest/v1/customers`,
-          {
-            method: 'POST',
-            headers: {
-              'apikey': env.SUPABASE_ANON_KEY,
-              'Authorization': `Bearer ${env.SUPABASE_ANON_KEY}`,
-              'Content-Type': 'application/json',
-              'Prefer': 'return=representation'
-            },
-            body: JSON.stringify({
-              name: `Cliente ${from}`,
-              whatsapp_id: from,
-              company_id: companyId,
-              type: 'B2C'
-            })
-          }
-        );
-        const created = await createRes.json() as any[];
+        const createRes = await fetch(restUrl(env.SUPABASE_URL, 'customers', {
+          select: 'id',
+        }), {
+          method: 'POST',
+          headers: serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY, {
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation',
+          }),
+          body: JSON.stringify({
+            name: `Cliente ${from}`,
+            whatsapp_id: from,
+            company_id: companyId,
+            type: 'B2C',
+          }),
+        });
+        if (!createRes.ok) throw new Error(`Customer creation failed (HTTP ${createRes.status}).`);
+        const created = await createRes.json() as Array<{ id: string }>;
+        if (created.length !== 1) throw new Error('Customer creation returned no customer.');
         customerId = created[0].id;
       }
 
-      await fetch(
-        `${env.SUPABASE_URL}/rest/v1/customer_interactions`,
-        {
-          method: 'POST',
-          headers: {
-            'apikey': env.SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${env.SUPABASE_ANON_KEY}`,
-            'Content-Type': 'application/json'
+      const interactionRes = await fetch(restUrl(env.SUPABASE_URL, 'customer_interactions', {
+        on_conflict: 'company_id,whatsapp_message_id',
+      }), {
+        method: 'POST',
+        headers: serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY, {
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=ignore-duplicates,return=minimal',
+        }),
+        body: JSON.stringify({
+          customer_id: customerId,
+          company_id: companyId,
+          channel: 'whatsapp',
+          direction: 'inbound',
+          content: text,
+          whatsapp_message_id: message.id,
+          metadata: {
+            timestamp: message.timestamp,
           },
-          body: JSON.stringify({
-            customer_id: customerId,
-            company_id: companyId,
-            channel: 'whatsapp',
-            direction: 'inbound',
-            content: text,
-            metadata: {
-              whatsapp_msg_id: message.id,
-              timestamp: message.timestamp
-            }
-          })
-        }
-      );
+        }),
+      });
+      if (!interactionRes.ok) {
+        throw new Error(`Interaction creation failed (HTTP ${interactionRes.status}).`);
+      }
 
       return new Response('Event processed', { status: 200 });
     } catch (err) {
@@ -702,6 +745,8 @@ async function handleWhatsappWebhook(request: Request, env: Env): Promise<Respon
 
   return new Response('Method not allowed', { status: 405 });
 }
+
+export { verifyWhatsappSignature };
 
 export default {
 
@@ -717,11 +762,18 @@ export default {
     }
 
     if (url.pathname === '/api/test-supabase') {
+      const authHeader = request.headers.get('Authorization');
+      const authenticated = await verifySupabaseJWT(authHeader, env.SUPABASE_URL, env.SUPABASE_ANON_KEY);
+      if (!authenticated || !authHeader) {
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+        });
+      }
       const res = await fetch(`${env.SUPABASE_URL}/rest/v1/companies?limit=1`, {
-        headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` }
+        headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${authHeader.slice(7)}` }
       });
-      const data = await res.json();
-      return new Response(JSON.stringify({ status: res.status, data }), {
+      return new Response(JSON.stringify({ status: res.status }), {
         headers: { 'Content-Type': 'application/json' }
       });
     }

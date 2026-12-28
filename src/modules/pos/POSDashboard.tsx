@@ -6,7 +6,7 @@ import type { CartItem as CatalogCartItem } from '../../store/useCatalogStore';
 import { useCrmStore } from '../crm/store/useCrmStore';
 import { useTenantStore } from '../../store/useTenantStore';
 import { Receipt } from './components/Receipt';
-import { ARS } from '../../shared/utils/format';
+import { ARS_2 } from '../../shared/utils/format';
 import { cn } from '../../shared/utils/cn';
 import { CartItemCard } from './components/CartItemCard';
 import { PaymentSelector } from './components/PaymentSelector';
@@ -49,8 +49,8 @@ interface PaymentEntry {
 
 const STOCK_THRESHOLDS = { low: 5, critical: 2 } as const;
 
-const HOLD_KEY = 'pos_held_cart';
-const RECENT_KEY = 'pos_recent_sales';
+const companyId = useTenantStore.getState().activeCompanyId; const HOLD_KEY = `pos_held_cart_${companyId}`;
+const RECENT_KEY = `pos_recent_sales_${companyId}`;
 
 function getStockColor(qty: number) {
   if (qty <= STOCK_THRESHOLDS.critical) return { bg: 'bg-danger/10 dark:bg-danger/20', text: 'text-danger', ring: 'ring-danger/30' };
@@ -94,7 +94,7 @@ function saveRecentSale(sale: RecentSale) {
 
 export const POSDashboard = () => {
   const { products, inventory, customers, paymentMethods, fetchAllCatalogs, processSale, isLoading } = useCatalogStore();
-  const { addMovement } = useCrmStore();
+  const { addMovement, awardLoyaltyPoints } = useCrmStore();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -311,7 +311,7 @@ export const POSDashboard = () => {
     }
 
     if (!isFullyPaid) {
-      addToast(`Falta pagar ${ARS.format(remainingBalance)}`, 'warning');
+      addToast(`Falta pagar ${ARS_2.format(remainingBalance)}`, 'warning');
       return;
     }
 
@@ -325,7 +325,7 @@ export const POSDashboard = () => {
     const { default: Swal } = await import('sweetalert2');
     const result = await Swal.fire({
       title: `¿Confirmar venta?`,
-      html: `<b>${cart.length} artículos</b> por <b>${ARS.format(grandTotal)}</b>${cliente ? ` para <b>${cliente.name}</b>` : ''}<br/><small class="text-slate-500">${methodSummary}</small>`,
+      html: `<b>${cart.length} artículos</b> por <b>${ARS_2.format(grandTotal)}</b>${cliente ? ` para <b>${cliente.name}</b>` : ''}<br/><small class="text-slate-500">${methodSummary}</small>`,
       icon: 'question',
       showCancelButton: true,
       confirmButtonColor: '#059669',
@@ -338,6 +338,12 @@ export const POSDashboard = () => {
     setIsProcessing(true);
     try {
       await processSale(selectedCustomer || null, cart as unknown as CatalogCartItem[], grandTotal);
+
+      // Sumar puntos de fidelidad: 1 punto por unidad monetaria (ej. $1000 = 1000 puntos)
+      const loyaltyPoints = Math.round(grandTotal);
+      if (selectedCustomer && loyaltyPoints > 0) {
+        awardLoyaltyPoints(selectedCustomer, loyaltyPoints, `Venta POS - ${cart.length} artículos`);
+      }
 
       const hasCtaCte = payments.some(p => {
         const m = paymentMethods.find(pm => pm.id === p.method_id);
@@ -534,7 +540,7 @@ export const POSDashboard = () => {
                 {recentSales.slice(0, 5).map(s => (
                   <div key={s.id} className="flex items-center justify-between text-xs bg-white dark:bg-slate-800 rounded-lg p-2.5 border border-slate-100 dark:border-slate-700">
                     <div>
-                      <span className="font-bold text-slate-700 dark:text-white">{ARS.format(s.total)}</span>
+                      <span className="font-bold text-slate-700 dark:text-white">{ARS_2.format(s.total)}</span>
                       <span className="text-slate-400 ml-2">{s.customer}</span>
                     </div>
                     <span className="text-[9px] text-slate-400">{new Date(s.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -606,7 +612,7 @@ export const POSDashboard = () => {
                       </div>
                       <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="font-black text-sm text-slate-900 dark:text-white tabular-nums">
-                          {ARS.format(v.price)}
+                          {ARS_2.format(v.price)}
                         </span>
                         {v.finished_qty > STOCK_THRESHOLDS.critical && (
                           <div className="flex items-center gap-1">
@@ -906,7 +912,7 @@ export const POSDashboard = () => {
                 {remainingBalance > 0.01 && (
                   <div className="flex items-center justify-between text-[10px] font-bold px-1">
                     <span className="text-slate-400 uppercase tracking-wider">Restante</span>
-                    <span className="text-amber-600 dark:text-amber-400 tabular-nums">{ARS.format(remainingBalance)}</span>
+                    <span className="text-amber-600 dark:text-amber-400 tabular-nums">{ARS_2.format(remainingBalance)}</span>
                   </div>
                 )}
                 {isFullyPaid && (
@@ -921,21 +927,21 @@ export const POSDashboard = () => {
             <div className="space-y-1 text-xs">
               <div className="flex justify-between text-slate-500">
                 <span className="font-medium">Subtotal</span>
-                <span className="font-bold tabular-nums">{ARS.format(subtotal)}</span>
+                <span className="font-bold tabular-nums">{ARS_2.format(subtotal)}</span>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-danger font-medium">
                   <span>Descuento</span>
-                  <span className="tabular-nums">-{ARS.format(discount)}</span>
+                  <span className="tabular-nums">-{ARS_2.format(discount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-slate-500">
                 <span className="font-medium">IVA (21%)</span>
-                <span className="font-bold tabular-nums">{ARS.format(iva)}</span>
+                <span className="font-bold tabular-nums">{ARS_2.format(iva)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-700">
                 <span className="font-black uppercase tracking-wider text-slate-900 dark:text-white">Total</span>
-                <span className="font-black text-lg text-success dark:text-success-500 tabular-nums">{ARS.format(grandTotal)}</span>
+                <span className="font-black text-lg text-success dark:text-success-500 tabular-nums">{ARS_2.format(grandTotal)}</span>
               </div>
             </div>
 
@@ -980,6 +986,10 @@ export const POSDashboard = () => {
           customer={selectedCustomerData ? { name: selectedCustomerData.name, id: selectedCustomerData.id } : undefined}
           total={grandTotal}
           date={new Date().toLocaleDateString('es-AR') + ' ' + new Date().toLocaleTimeString('es-AR')}
+          sale
+          subtotal={subtotal}
+          iva={iva}
+          discount={discount}
         />
       </div>
 

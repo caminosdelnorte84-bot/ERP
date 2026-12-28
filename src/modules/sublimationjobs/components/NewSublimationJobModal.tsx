@@ -34,22 +34,22 @@ export const NewSublimationJobModal = ({ onClose }: Props) => {
   const effectivePrice =
     price !== '' && isFinite(parseFloat(price)) ? parseFloat(price) : null;
 
-  const canSave = Boolean(designId) && !saving;
+  const canSave = !saving;
 
   const handleSubmit = async () => {
-    if (!design) return;
     setSaving(true);
     try {
+      const jobName = design ? design.name : (blank ? `Trabajo sobre ${blank.name}` : 'Trabajo de sublimación');
       await addJob({
-        name: design.name,
+        name: jobName,
         status: 'presupuestado',
         inputs: {
           source: 'repositorio',
-          category: design.category,
-          platform: design.platform,
-          project_dest: design.project_dest,
+          category: design?.category || 'General',
+          platform: design?.platform || 'Manual',
+          project_dest: design?.project_dest || null,
         },
-        design_id: design.id,
+        design_id: design ? design.id : null,
         blank_id: blankId || null,
         blank_label: blank
           ? `${blank.name}${blank.type ? ` · ${blank.type}` : ''}${blank.size ? ` · ${blank.size}` : ''}`.trim()
@@ -82,7 +82,7 @@ export const NewSublimationJobModal = ({ onClose }: Props) => {
 
         <div className="p-6 space-y-4">
           <label className="block">
-            <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">Diseño del repositorio *</span>
+            <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">Diseño del repositorio (Opcional)</span>
             <select
               value={designId}
               onChange={(e) => setDesignId(e.target.value)}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Factory, X } from 'lucide-react';
 import { usePrintModelStore } from '../../printrepo/store/usePrintModelStore';
 import { usePrintModelFileStore } from '../../printrepo/store/usePrintModelFileStore';
+import type { PrintModel } from '../../printrepo/types';
 import { useFilamentStore } from '../../filaments/store/useFilamentStore';
 import { usePrintJobStore } from '../store/usePrintJobStore';
 import { usePrintPieceStore } from '../store/usePrintPieceStore';
@@ -39,6 +40,12 @@ export const NewJobFromRepoModal = ({ onClose }: Props) => {
 
   const model = useMemo(() => models.find((m) => m.id === modelId), [models, modelId]);
 
+  /** Categorías efectivas del modelo: el arreglo nuevo, con respaldo a la columna única antigua. */
+  const categoriesOf = (m: PrintModel): string[] => {
+    if (m.categories && m.categories.length > 0) return m.categories.filter(Boolean);
+    return m.category ? [m.category] : [];
+  };
+
   // Estimaciones desde el modelo × cantidad (editables como override)
   const effectiveWeight =
     weightOverride !== ''
@@ -65,7 +72,8 @@ export const NewJobFromRepoModal = ({ onClose }: Props) => {
         status: 'presupuestado',
         inputs: {
           source: 'repositorio',
-          category: model.category,
+          category: categoriesOf(model)[0] ?? model.category,
+          categories: categoriesOf(model),
           material_modelo: model.material,
           estimated_grams_modelo: model.estimated_grams,
           estimated_time_hours_modelo: model.estimated_time_hours,
@@ -128,11 +136,20 @@ export const NewJobFromRepoModal = ({ onClose }: Props) => {
               className="mt-1 w-full px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm font-bold text-white focus:border-orange-500 "
             >
               <option value="">Seleccioná un modelo…</option>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} {m.category ? `(${m.category})` : ''}
-                </option>
-              ))}
+              {models.map((m) => {
+                const cats = categoriesOf(m);
+                const label =
+                  cats.length === 0
+                    ? ''
+                    : cats.length === 1
+                      ? `(${cats[0]})`
+                      : `(${cats[0]} +${cats.length - 1})`;
+                return (
+                  <option key={m.id} value={m.id}>
+                    {m.name} {label}
+                  </option>
+                );
+              })}
             </select>
           </label>
 

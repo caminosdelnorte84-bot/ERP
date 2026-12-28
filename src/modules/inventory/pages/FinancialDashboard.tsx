@@ -1,14 +1,14 @@
 import { useState, useEffect, useMemo, useCallback, memo } from 'react';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { useCatalogStore } from '../../../store/useCatalogStore';
-import { useTreasuryStore } from '../treasury/store/useTreasuryStore';
+import { useTreasuryStore, type Transaction } from '../treasury/store/useTreasuryStore';
 import { useCrmStore } from '../../crm/store/useCrmStore';
 import { ARS } from '../../../shared/utils/format';
 import {
   BarChart3, TrendingUp, TrendingDown, Package,
   AlertTriangle, Download, Clock, Target, Activity,
   Truck, Banknote, Calendar,
-  Zap, Printer,
+  Zap, Printer, Pencil, Trash2, ArrowLeftRight,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 
@@ -20,10 +20,14 @@ const FINANCIAL_CATEGORIES = [
 ];
 
 export const FinancialDashboard = memo(() => {
-  const { metrics, monthlyTrend, categoryBreakdown, businessUnitBreakdown, agingReceivables, agingPayables, orderPipeline, projections, todayActivity, isLoading: financeLoading, fetchAll } = useFinanceStore();
+  const { metrics, monthlyTrend, categoryBreakdown, businessUnitBreakdown, agingReceivables, agingPayables, orderPipeline, projections, todayActivity, receivableOrders, isLoading: financeLoading, fetchAll } = useFinanceStore();
   const { products, inventory, fetchAllCatalogs } = useCatalogStore();
-  const { transactions, fetchTransactions } = useTreasuryStore();
-  const { fetchBalances } = useCrmStore();
+  const { transactions, fetchTransactions, updateTransaction, deleteTransaction, transferBetweenAccounts } = useTreasuryStore();
+  const { balances, fetchBalances } = useCrmStore();
+  // Proyección de flujo neto con su rango real [mín, máx] de los últimos 3 meses.
+  const netFlow = projections.find(p => p.label === 'Neto Proyectado');
+  const netFlowRange = netFlow?.range;
+  const netFlowValue = netFlow?.value ?? 0;
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [showTxModal, setShowTxModal] = useState(false);
@@ -33,10 +37,35 @@ export const FinancialDashboard = memo(() => {
   const [txCategory, setTxCategory] = useState('INSUMOS');
   const [txPaymentMethod, setTxPaymentMethod] = useState('EFECTIVO');
   const [txBusinessUnit, setTxBusinessUnit] = useState('GENERAL');
+  const [txCustomerId, setTxCustomerId] = useState<string | null>(null);
+  const [txCustomerName, setTxCustomerName] = useState<string>('');
   const [dateRange, setDateRange] = useState<'thisMonth' | 'lastMonth' | 'quarter' | 'year' | 'all'>('all');
   const [showFilters, setShowFilters] = useState(false);
 
+  // ===== Movimientos editables =====
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [edType, setEdType] = useState<'INCOME' | 'EXPENSE'>('EXPENSE');
+  const [edAmount, setEdAmount] = useState('');
+  const [edDescription, setEdDescription] = useState('');
+  const [edCategory, setEdCategory] = useState('INSUMOS');
+  const [edPaymentMethod, setEdPaymentMethod] = useState('EFECTIVO');
+  const [edBusinessUnit, setEdBusinessUnit] = useState('GENERAL');
+  const [edDate, setEdDate] = useState('');
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [trFrom, setTrFrom] = useState('EFECTIVO');
+  const [trTo, setTrTo] = useState('BANCO');
+  const [trAmount, setTrAmount] = useState('');
+  const [trDescription, setTrDescription] = useState('');
+
   useEffect(() => { fetchAll(); fetchAllCatalogs(); fetchTransactions(); fetchBalances(); }, [fetchAll, fetchAllCatalogs, fetchTransactions, fetchBalances]);
+
+  // Fetch customers when income modal opens
+  useEffect(() => {
+    if (txType === 'INCOME') {
+      fetchBalances();
+    }
+  }, [txType, fetchBalances]);
 
   // ===== Date-filtered metrics =====
   const filteredTxs = useMemo(() => {
@@ -156,18 +185,83 @@ export const FinancialDashboard = memo(() => {
         amount: Number(txAmount), description: txDescription.toUpperCase().trim(),
         type: txType, category: txCategory, business_unit: txBusinessUnit,
         payment_method: txPaymentMethod, date: new Date().toISOString(), status: 'COMPLETED',
+        customer_id: txType === 'INCOME' ? txCustomerId ?? undefined : undefined,
       });
       setShowTxModal(false); setTxAmount(''); setTxDescription('');
+      setTxCustomerId(null); setTxCustomerName('');
       Swal.fire({ title: txType === 'EXPENSE' ? 'Gasto registrado' : 'Ingreso registrado', icon: 'success', timer: 1200, showConfirmButton: false });
       fetchAll();
     } catch (err: any) {
       Swal.fire('Error', err?.message || 'No se pudo registrar', 'error');
     }
-  }, [txAmount, txDescription, txCategory, txPaymentMethod, txBusinessUnit, txType, fetchAll]);
+  }, [txAmount, txDescription, txCategory, txPaymentMethod, txBusinessUnit, txType, txCustomerId, txCustomerName, fetchAll]);
 
   const handlePrint = useCallback(() => { window.print(); }, []);
 
   const confColor = (c: string) => c === 'high' ? 'text-emerald-500' : c === 'medium' ? 'text-amber-500' : 'text-red-400';
+
+  // ===== Handlers: movimientos editables =====
+  const openEditTx = useCallback((tx: Transaction) => {
+    setEditingTx(tx);
+    setEdType(tx.type === 'INCOME' ? 'INCOME' : 'EXPENSE');
+    setEdAmount(String(tx.amount ?? ''));
+    setEdDescription(tx.description || '');
+    setEdCategory(tx.category || 'INSUMOS');
+    setEdPaymentMethod(tx.payment_method || 'EFECTIVO');
+    setEdBusinessUnit(tx.business_unit || 'GENERAL');
+    setEdDate(tx.date ? tx.date.slice(0, 10) : '');
+    setShowEditModal(true);
+  }, []);
+
+  const closeEditTx = useCallback(() => {
+    setShowEditModal(false);
+    setEditingTx(null);
+  }, []);
+
+  const handleSaveTx = useCallback(async () => {
+    if (!editingTx || !edAmount || !edDescription.trim()) return;
+    const data: Partial<Transaction> = {
+      type: edType, amount: Number(edAmount), description: edDescription.trim(),
+      category: edCategory, payment_method: edPaymentMethod, business_unit: edBusinessUnit,
+    };
+    if (edDate) data.date = new Date(edDate + 'T12:00:00').toISOString();
+    try {
+      await updateTransaction(editingTx.id, data);
+      closeEditTx();
+      fetchAll();
+      Swal.fire({ title: 'Movimiento actualizado', icon: 'success', timer: 1200, showConfirmButton: false });
+    } catch (err: any) {
+      Swal.fire('Error', err?.message || 'No se pudo actualizar', 'error');
+    }
+  }, [editingTx, edAmount, edDescription, edType, edCategory, edPaymentMethod, edBusinessUnit, edDate, updateTransaction, fetchAll, closeEditTx]);
+
+  const handleDeleteTx = useCallback(async (id: string) => {
+    const result = await Swal.fire({
+      title: '¿Eliminar movimiento?', text: 'Esta acción no se puede deshacer.',
+      icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc2626',
+      cancelButtonText: 'Cancelar', confirmButtonText: 'Eliminar',
+    });
+    if (!result.isConfirmed) return;
+    try {
+      await deleteTransaction(id);
+      fetchAll();
+      Swal.fire({ title: 'Movimiento eliminado', icon: 'success', timer: 1200, showConfirmButton: false });
+    } catch (err: any) {
+      Swal.fire('Error', err?.message || 'No se pudo eliminar', 'error');
+    }
+  }, [deleteTransaction, fetchAll]);
+
+  const handleTransfer = useCallback(async () => {
+    if (!trAmount || trFrom === trTo) return;
+    try {
+      await transferBetweenAccounts(trFrom, trTo, Number(trAmount), trDescription.trim() || 'Transferencia');
+      setShowTransferModal(false); setTrAmount(''); setTrDescription('');
+      fetchAll();
+      Swal.fire({ title: 'Transferencia registrada', icon: 'success', timer: 1200, showConfirmButton: false });
+    } catch (err: any) {
+      Swal.fire('Error', err?.message || 'No se pudo transferir', 'error');
+    }
+  }, [trFrom, trTo, trAmount, trDescription, transferBetweenAccounts, fetchAll]);
 
   const dateLabel = { thisMonth: 'Este Mes', lastMonth: 'Mes Anterior', quarter: 'Trimestre', year: 'Este Año', all: 'Todo' }[dateRange];
 
@@ -210,6 +304,9 @@ export const FinancialDashboard = memo(() => {
           </button>
           <button onClick={() => { setTxType('EXPENSE'); setShowTxModal(true); }} className="flex items-center gap-1.5 px-4 py-2 bg-red-500 text-white rounded-xl text-[10px] font-black uppercase shadow-lg shadow-red-500/20 hover:shadow-red-500/40 transition-colors transition-transform active:scale-95">
             <Banknote className="w-3 h-3" /> Gasto
+          </button>
+          <button onClick={() => setShowTransferModal(true)} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/40 transition-colors transition-transform active:scale-95">
+            <ArrowLeftRight className="w-3 h-3" /> Transferir
           </button>
         </div>
       </div>
@@ -543,6 +640,41 @@ export const FinancialDashboard = memo(() => {
             </div>
           </div>
 
+          {/* Receivable Orders (detalle por cliente) */}
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest">Cuentas por Cobrar — Lo que te deben</h3>
+              <span className="text-[9px] font-black text-slate-500 bg-slate-100 dark:bg-slate-700 rounded-full px-3 py-1">{receivableOrders.length} pedidos · {ARS.format(receivableOrders.reduce((s, r) => s + r.balance, 0))}</span>
+            </div>
+            {receivableOrders.length === 0 ? (
+              <p className="text-[10px] text-slate-400 font-medium py-6 text-center">Sin saldos pendientes. Todo cobrado. ✓</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="text-[9px] font-black uppercase text-slate-400 tracking-wider">
+                    <tr><th className="p-3">Cliente</th><th className="p-3">Unidad</th><th className="p-3">Estado</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Seña</th><th className="p-3 text-right">Saldo Pendiente</th><th className="p-3 text-right">Días</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {receivableOrders.map(r => (
+                      <tr key={r.id} className="text-xs dark:text-white hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                        <td className="p-3 font-bold">{r.customer_name || '—'}</td>
+                        <td className="p-3 text-center font-bold uppercase text-[10px]">{(r.business_unit || 'GENERAL').replace('_', ' ')}</td>
+                        <td className="p-3 text-center"><span className={`text-[9px] font-black uppercase rounded-full px-2 py-0.5 ${
+                          r.status === 'PENDING' ? 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300' :
+                          'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                        }`}>{r.status}</span></td>
+                        <td className="p-3 text-right tabular-nums font-medium">{ARS.format(r.total_amount)}</td>
+                        <td className="p-3 text-right tabular-nums font-medium text-emerald-600">{ARS.format(r.advance_payment)}</td>
+                        <td className="p-3 text-right tabular-nums font-black text-rose-600">{ARS.format(r.balance)}</td>
+                        <td className="p-3 text-right tabular-nums font-bold text-slate-400">{r.days < 0 ? <span title="Aún no vencido">vence en {Math.abs(r.days)}d</span> : `${r.days}d`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           {/* Stock by Category */}
           <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 shadow-sm">
             <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-4">Stock por Categoría</h3>
@@ -630,6 +762,11 @@ export const FinancialDashboard = memo(() => {
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{p.label}</span>
                   </div>
                   <div className="flex items-center gap-3">
+                    {p.range && (
+                      <span className="text-[8px] font-bold tabular-nums text-slate-400" title="Rango real: mes más bajo / mes más alto de los últimos 3 meses">
+                        {ARS.format(p.range[0])} – {ARS.format(p.range[1])}
+                      </span>
+                    )}
                     <span className={`text-sm font-black tabular-nums ${p.value >= 0 ? 'text-slate-900 dark:text-white' : 'text-red-500'}`}>{ARS.format(p.value)}</span>
                     <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded ${confColor(p.confidence)}`}>
                       {p.confidence === 'high' ? 'ALTA' : p.confidence === 'medium' ? 'MEDIA' : 'BAJA'}
@@ -640,28 +777,27 @@ export const FinancialDashboard = memo(() => {
             </div>
           </div>
 
-          {/* Cash Flow Projection */}
+          {/* Cash Flow Projection — rango real de los últimos 3 meses */}
           <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 shadow-sm">
-            <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-4">Flujo de Caja Estimado (Próx. 3 Meses)</h3>
-            <div className="grid grid-cols-3 gap-4">
-              {[0, 1, 2].map(i => {
-                const d = new Date(); d.setMonth(d.getMonth() + i + 1);
-                const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-                const avgIncome = projections.find(p => p.label.includes('Ingresos'))?.value || 0;
-                const avgExpense = projections.find(p => p.label.includes('Egresos'))?.value || 0;
-                const net = avgIncome - avgExpense;
-                return (
-                  <div key={i} className="bg-slate-50 dark:bg-slate-700 rounded-xl p-4 border border-slate-200 dark:border-slate-600">
-                    <span className="text-[8px] font-black uppercase text-slate-400 tracking-widest">{label}</span>
-                    <p className={`text-lg font-black tabular-nums mt-2 ${net >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{ARS.format(net)}</p>
-                    <div className="flex gap-3 mt-1">
-                      <span className="text-[8px] text-emerald-500 font-bold">+{ARS.format(avgIncome)}</span>
-                      <span className="text-[8px] text-red-400 font-bold">-{ARS.format(avgExpense)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-4">Flujo de Caja Neto (rango últimos 3 meses)</h3>
+            {netFlowRange ? (
+              <div className="grid grid-cols-3 gap-4">
+                <div className="bg-red-50 dark:bg-red-900/20 rounded-xl p-4 border border-red-100 dark:border-red-900/40">
+                  <span className="text-[8px] font-black uppercase text-red-400 tracking-widest">Peor mes</span>
+                  <p className="text-lg font-black tabular-nums mt-2 text-red-500">{ARS.format(netFlowRange[0])}</p>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-700 rounded-xl p-4 border border-slate-200 dark:border-slate-600">
+                  <span className="text-[8px] font-black uppercase text-slate-400 tracking-widest">Estimado</span>
+                  <p className={`text-lg font-black tabular-nums mt-2 ${netFlowValue >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{ARS.format(netFlowValue)}</p>
+                </div>
+                <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl p-4 border border-emerald-100 dark:border-emerald-900/40">
+                  <span className="text-[8px] font-black uppercase text-emerald-500 tracking-widest">Mejor mes</span>
+                  <p className="text-lg font-black tabular-nums mt-2 text-emerald-600">{ARS.format(netFlowRange[1])}</p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">Sin histórico suficiente para proyectar un rango.</p>
+            )}
           </div>
         </div>
       )}
@@ -669,6 +805,62 @@ export const FinancialDashboard = memo(() => {
       {/* ===== DETAILS TAB ===== */}
       {activeTab === 'details' && (
         <div className="space-y-5">
+
+          {/* Movimientos editables */}
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-xl">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest">Movimientos (editar / borrar)</h3>
+              <span className="text-[9px] font-black text-slate-400 uppercase tabular-nums">{filteredTxs.length} registros</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="bg-slate-50 dark:bg-slate-900 text-[9px] font-black uppercase text-slate-400 tracking-wider">
+                  <tr>
+                    <th className="p-3">Fecha</th><th className="p-3">Descripción</th><th className="p-3">Categoría</th>
+                    <th className="p-3">Unidad</th><th className="p-3">Método</th><th className="p-3">Tipo</th>
+                    <th className="p-3 text-right">Monto</th><th className="p-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                  {filteredTxs.length === 0 ? (
+                    <tr><td colSpan={8} className="p-6 text-center text-xs font-bold text-slate-400 uppercase">Sin movimientos en el período</td></tr>
+                  ) : filteredTxs.map(tx => (
+                    <tr key={tx.id} className="dark:text-white text-xs hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                      <td className="p-3 font-bold tabular-nums whitespace-nowrap">{tx.date ? tx.date.slice(0, 10) : '—'}</td>
+                      <td className="p-3 font-black uppercase max-w-[180px] truncate">{tx.description}</td>
+                      <td className="p-3 font-bold uppercase">{tx.category ? tx.category.replace(/_/g, ' ') : '—'}</td>
+                      <td className="p-3 font-bold uppercase">{(tx.business_unit || 'GENERAL').replace(/_/g, ' ')}</td>
+                      <td className="p-3 font-bold uppercase">{(tx.payment_method || 'EFECTIVO').replace(/_/g, ' ')}</td>
+                      <td className="p-3">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${
+                          tx.type === 'INCOME' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400' :
+                          tx.type === 'TRANSFER' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400' :
+                          'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400'}`}>
+                          {tx.type === 'INCOME' ? 'Ingreso' : tx.type === 'TRANSFER' ? 'Transfer.' : 'Gasto'}
+                        </span>
+                      </td>
+                      <td className={`p-3 text-right font-black tabular-nums ${tx.type === 'INCOME' ? 'text-emerald-500' : tx.type === 'TRANSFER' ? 'text-indigo-500' : 'text-red-500'}`}>
+                        {ARS.format(tx.amount)}
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex gap-1.5 justify-end">
+                          <button onClick={() => openEditTx(tx)} title="Editar"
+                            className="p-1.5 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button onClick={() => handleDeleteTx(tx.id)} title="Eliminar"
+                            className="p-1.5 bg-red-50 dark:bg-red-500/10 rounded-lg text-red-500 hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors">
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-xl">
             <div className="p-4 border-b border-slate-200 dark:border-slate-700">
               <h3 className="text-[9px] font-black uppercase text-slate-400 tracking-widest">Detalle por Categoría</h3>
@@ -777,6 +969,29 @@ export const FinancialDashboard = memo(() => {
                   {['GENERAL', 'RAÍCES', 'ROJO_SHOWROOM', 'UNIFORMES', 'RJ_CO'].map(u => <option key={u} value={u}>{u.replace(/_/g, ' ')}</option>)}
                 </select>
               </div>
+              {txType === 'INCOME' && (
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Cliente</label>
+                  <select value={txCustomerName} onChange={e => {
+                    const selected = balances.find(b => b.name === e.target.value);
+                    if (selected) {
+                      setTxCustomerName(selected.name);
+                      setTxCustomerId(selected.id);
+                    } else {
+                      setTxCustomerName(e.target.value);
+                      setTxCustomerId(null);
+                    }
+                  }}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">
+                    <option value="">-- Seleccionar cliente --</option>
+                    {balances.map(c => (
+                      <option key={c.id} value={c.name}>
+                        {c.name} (${ARS.format(c.balance ?? 0)}) balance
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
             <div className="flex gap-2 mt-5">
               <button onClick={() => setShowTxModal(false)} className="flex-1 bg-slate-100 dark:bg-slate-800 py-2.5 rounded-xl text-xs font-black uppercase">Cancelar</button>
@@ -784,6 +999,114 @@ export const FinancialDashboard = memo(() => {
                 className={`flex-1 text-white py-2.5 rounded-xl text-xs font-black uppercase disabled:opacity-40 transition-colors transition-transform active:scale-95 shadow-lg ${
                   txType === 'EXPENSE' ? 'bg-red-500 shadow-red-500/20' : 'bg-emerald-600 shadow-emerald-500/20'
                 }`}>Registrar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== EDIT TX MODAL ===== */}
+      {showEditModal && editingTx && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={closeEditTx}>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-sm font-black uppercase mb-4 text-slate-900 dark:text-white">Editar Movimiento</h3>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <button onClick={() => setEdType('INCOME')}
+                  className={`py-2 rounded-xl text-xs font-black uppercase transition-colors ${edType === 'INCOME' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>Ingreso</button>
+                <button onClick={() => setEdType('EXPENSE')}
+                  className={`py-2 rounded-xl text-xs font-black uppercase transition-colors ${edType === 'EXPENSE' ? 'bg-red-500 text-white shadow-lg shadow-red-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>Gasto</button>
+              </div>
+              <div>
+                <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Monto *</label>
+                <input type="number" step="0.01" min="0" value={edAmount} onChange={e => setEdAmount(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black text-slate-700 dark:text-white focus:border-brand transition-colors" />
+              </div>
+              <div>
+                <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Descripción *</label>
+                <input type="text" value={edDescription} onChange={e => setEdDescription(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors uppercase" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Categoría</label>
+                  <select value={edCategory} onChange={e => setEdCategory(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white">
+                    {FINANCIAL_CATEGORIES.map(c => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Método</label>
+                  <select value={edPaymentMethod} onChange={e => setEdPaymentMethod(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white">
+                    {['EFECTIVO', 'MERCADO_PAGO', 'BANCO'].map(m => <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Unidad</label>
+                  <select value={edBusinessUnit} onChange={e => setEdBusinessUnit(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white">
+                    {['GENERAL', 'RAÍCES', 'ROJO_SHOWROOM', 'UNIFORMES', 'RJ_CO'].map(u => <option key={u} value={u}>{u.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Fecha</label>
+                  <input type="date" value={edDate} onChange={e => setEdDate(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-white" />
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-5">
+              <button onClick={closeEditTx} className="flex-1 bg-slate-100 dark:bg-slate-800 py-2.5 rounded-xl text-xs font-black uppercase">Cancelar</button>
+              <button onClick={handleSaveTx} disabled={!edAmount || !edDescription.trim()}
+                className="flex-1 bg-brand text-white py-2.5 rounded-xl text-xs font-black uppercase disabled:opacity-40 shadow-lg shadow-brand-500/20 transition-transform active:scale-95">Guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== TRANSFER MODAL ===== */}
+      {showTransferModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setShowTransferModal(false)}>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-2 mb-4">
+              <div className="p-2 bg-indigo-100 dark:bg-indigo-500/20 rounded-xl"><ArrowLeftRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /></div>
+              <h3 className="text-sm font-black uppercase text-slate-900 dark:text-white">Transferencia entre Cuentas</h3>
+            </div>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">De</label>
+                  <select value={trFrom} onChange={e => setTrFrom(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white">
+                    {['EFECTIVO', 'MERCADO_PAGO', 'BANCO'].map(m => <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">A</label>
+                  <select value={trTo} onChange={e => setTrTo(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white">
+                    {['EFECTIVO', 'MERCADO_PAGO', 'BANCO'].map(m => <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Monto *</label>
+                <input type="number" step="0.01" min="0" value={trAmount} onChange={e => setTrAmount(e.target.value)} placeholder="0.00"
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black text-indigo-600 dark:text-indigo-400 focus:border-indigo-500 transition-colors" />
+              </div>
+              <div>
+                <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Descripción</label>
+                <input type="text" value={trDescription} onChange={e => setTrDescription(e.target.value)} placeholder="Ej: Cierre caja semana"
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors uppercase" />
+              </div>
+              {trFrom === trTo && <p className="text-[10px] font-black text-red-500 uppercase">Debe elegir cuentas distintas</p>}
+            </div>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowTransferModal(false)} className="flex-1 bg-slate-100 dark:bg-slate-800 py-2.5 rounded-xl text-xs font-black uppercase">Cancelar</button>
+              <button onClick={handleTransfer} disabled={!trAmount || trFrom === trTo}
+                className="flex-1 bg-indigo-600 text-white py-2.5 rounded-xl text-xs font-black uppercase disabled:opacity-40 shadow-lg shadow-indigo-500/20 transition-transform active:scale-95">Transferir</button>
             </div>
           </div>
         </div>

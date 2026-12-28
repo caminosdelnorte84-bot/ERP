@@ -118,9 +118,16 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
     return productVariants.find((v) => {
       const sName = v.sizes?.name || globalSizes.find((gs) => gs.id === v.size_id)?.name;
       const cName = v.colors?.name || globalColors.find((gc) => gc.id === v.color_id)?.name;
-      return sName === sizeName && cName === colorName;
+      return String(sName).toLowerCase() === String(sizeName).toLowerCase() &&
+             String(cName).toLowerCase() === String(colorName).toLowerCase();
     });
   };
+
+  const isColorGlobal = (colorName: string) =>
+    globalColors.some((gc) => String(gc.name).toLowerCase() === String(colorName).toLowerCase());
+
+  const isSizeGlobal = (sizeName: string) =>
+    globalSizes.some((gs) => String(gs.name).toLowerCase() === String(sizeName).toLowerCase());
 
   const handleSave = () => {
     const newVars: VariationPayload[] = [];
@@ -135,12 +142,19 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
           );
           const variant = findVariant(size as string, color as string);
 
-          if (!variant) {
+          // Only a true "ghost" when the dimension itself is NOT registered globally.
+          // If color & size exist in the global catalog, the combination is valid
+          // (it just needs to be created for this product) and saves without warning.
+          const isTrueGhost = !variant && (!isColorGlobal(color as string) || !isSizeGlobal(size as string));
+          if (isTrueGhost) {
             hasGhostVariants = true;
           }
 
-          const finalSizeId = variant?.size_id || globalSizes.find((gs) => gs.name === size)?.id || "";
-          const finalColorId = variant?.color_id || globalColors.find((gc) => gc.name === color)?.id || "";
+          const globalSizeObj = globalSizes.find((gs) => String(gs.name).toLowerCase() === String(size).toLowerCase());
+          const globalColorObj = globalColors.find((gc) => String(gc.name).toLowerCase() === String(color).toLowerCase());
+
+          const finalSizeId = variant?.size_id || globalSizeObj?.id || "";
+          const finalColorId = variant?.color_id || globalColorObj?.id || "";
 
           newVars.push({
             id: existing ? existing.id : crypto.randomUUID(),
@@ -159,8 +173,8 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
     if (hasGhostVariants) {
       Swal.fire({
         icon: 'warning',
-        title: 'Variante No Registrada',
-        text: 'Has seleccionado cantidades para un cruce de Talle/Color que no existe formalmente en el Inventario. Estas cantidades no podrán descontar stock real hasta que la variante sea creada en el Catálogo.',
+        title: 'Combinación No Registrada',
+        text: 'Has seleccionado cantidades para un cruce de Talle/Color donde el Talle o el Color no existen en el Catálogo global. Estas cantidades no podrán descontar stock real hasta que la variante sea creada en el Catálogo.',
         confirmButtonText: 'Entendido, Guardar Igual',
         showCancelButton: true,
         cancelButtonText: 'Revisar'
@@ -260,9 +274,9 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
                     className="p-2 border-b border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/50 text-center relative hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                   >
                     <span
-                      className={`absolute top-1 left-2 text-[9px] font-black ${stockActual > 0 ? "text-emerald-500" : "text-slate-400"} opacity-80`}
+                      className={`absolute top-1 left-2 text-[9px] font-black ${stockActual > 0 ? "text-emerald-500" : "text-rose-400"} opacity-80`}
                     >
-                      Disp: {stockActual}
+                      Disp: {stockActual} ${stockActual === 0 ? '(stock 0 - agregar igual)' : ''}
                     </span>
                     {delivered > 0 && (
                       <span
@@ -283,17 +297,20 @@ export const OrderMatrixModal: React.FC<OrderMatrixModalProps> = ({
                           parseInt(e.target.value, 10) || 0;
                       }}
                       onInput={(e) => {
+                        const val = Number(e.currentTarget.value);
+                        // Allow any value when stock is 0; only show warning when stock > 0
+                        const overStock = stockActual > 0 && val > stockActual;
                         e.currentTarget.classList.toggle(
                           "!text-rose-500",
-                          Number(e.currentTarget.value) > stockActual,
+                          overStock,
                         );
                         e.currentTarget.classList.toggle(
                           "text-slate-900",
-                          Number(e.currentTarget.value) <= stockActual,
+                          !overStock,
                         );
                         e.currentTarget.classList.toggle(
                           "dark:text-white",
-                          Number(e.currentTarget.value) <= stockActual,
+                          !overStock,
                         );
                       }}
                       className={`w-full mt-4 h-12 bg-transparent text-center font-black text-xl focus:bg-blue-50 dark:focus:bg-blue-900/20 focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl transition-colors ${!variant ? "!text-amber-500 border-amber-300" : isOverStockInit ? "!text-rose-500" : "text-slate-900 dark:text-white"}`}

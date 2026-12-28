@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback, memo, type ComponentProps } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useOrderStore,
   type Order,
@@ -53,7 +54,7 @@ import {
   X, Save,
   Eye, Zap, Target, Truck, Scissors, Shirt,
   Box, ClipboardCheck,
-  Palette, CheckCheck,
+  Palette, CheckCheck, Flame, ShoppingBag,
 } from 'lucide-react';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'PARTIAL' | 'DELIVERED' | 'CANCELLED';
@@ -119,13 +120,15 @@ const OrdersContent = memo(() => {
     orders = [], fetchOrders, registerPartialDelivery, updateOrder,
     addNote, addPayment, addActivityLog, setPriority, setProductionStage,
     viewMode, setViewMode, selectedOrders, toggleOrderSelection,
-    clearSelection, bulkChangeStatus, duplicateOrder,
-    saveTemplate,
+    clearSelection, bulkChangeStatus, bulkDelete, deleteOrder,
+    duplicateOrder, saveTemplate,
   } = useOrderStore();
 
   const { fetchBalances } = useCrmStore();
 
-  const [isLoading, setIsLoading] = useState(false);
+  const navigate = useNavigate();
+
+  const [isLoading] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<SortField>('date');
@@ -326,6 +329,9 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
 <button onClick={() => exportToCSV(filteredOrders)} className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand rounded-xl text-[10px] font-black uppercase transition-colors transition-transform active:scale-95">
             Exportar
           </button>
+          <button onClick={() => navigate('/a-comprar')} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand rounded-xl text-[10px] font-black uppercase transition-colors transition-transform active:scale-95">
+            <ShoppingBag className="w-4 h-4" /> A Comprar
+          </button>
           <button onClick={() => { setEditingOrder(null); setShowForm(true); }} className="flex items-center gap-2 px-5 py-2.5 bg-brand hover:bg-brand-700 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-brand/20 transition-colors transition-transform active:scale-95">
             <Plus className="w-4 h-4" /> Nuevo Pedido
           </button>
@@ -371,7 +377,8 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
             <span className="text-[10px] font-black text-brand">{selectedCount} seleccionados</span>
             <button onClick={() => { void SWAL.confirmAction('Completar pedidos', `${selectedCount} pedidos pasarán a ENTREGADO`).then((r) => { if (r.isConfirmed) void bulkChangeStatus('DELIVERED'); }); }} className="px-3 py-1 bg-emerald-500 text-white rounded-lg text-[9px] font-black uppercase">Completar</button>
             <button onClick={() => { void SWAL.warnAction('Cancelar pedidos', `${selectedCount} pedidos quedarán CANCELADOS. Esta acción no se puede deshacer`).then((r) => { if (r.isConfirmed) void bulkChangeStatus('CANCELLED'); }); }} className="px-3 py-1 bg-rose-500 text-white rounded-lg text-[9px] font-black uppercase">Cancelar</button>
-<button onClick={clearSelection} className="p-1 text-slate-400 hover:text-slate-600" aria-label="Limpiar selección"><X className="w-4 h-4" /></button>
+            <button onClick={() => { void bulkDelete(Array.from(selectedOrders)); }} className="px-3 py-1 bg-red-500 text-white rounded-lg text-[9px] font-black uppercase">Eliminar</button>
+            <button onClick={clearSelection} className="p-1 text-slate-400 hover:text-slate-600" aria-label="Limpiar selección"><X className="w-4 h-4" /></button>
           </div>
         )}
       </div>
@@ -425,7 +432,11 @@ type LabelOrder = ComponentProps<typeof OrderLabel>['order'];
             <EmptyState />
           ) : (
             filteredOrders.map((order) => (
-              <OrderCard key={order.id} order={order} onDeliver={handleDeliverVariation} onEdit={(o) => { setEditingOrder(o); setShowForm(true); }} onOpenRemito={(o) => { setActiveOrder(o); setIsRemitoOpen(true); }} onPrintLabel={triggerLabelPrint} onStatusChange={handleStatusChange} onCancel={handleCancelOrder} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onDuplicate={handleDuplicate} onSaveTemplate={handleSaveTemplate} onSetPriority={setPriority} onSetProductionStage={setProductionStage} onSelect={toggleOrderSelection} isSelected={selectedOrders.has(order.id)} onOpenDetail={(o) => { setDetailOrder(o); setDetailTab('info'); }} />
+              <OrderCard key={order.id} order={order} onDeliver={handleDeliverVariation} onEdit={(o) => { setEditingOrder(o); setShowForm(true); }} onOpenRemito={(o) => { setActiveOrder(o); setIsRemitoOpen(true); }} onPrintLabel={triggerLabelPrint} onStatusChange={handleStatusChange} onCancel={handleCancelOrder} onAddNote={handleAddNote} onAddPayment={handleAddPayment} onDuplicate={handleDuplicate} onSaveTemplate={handleSaveTemplate} onSetPriority={setPriority} onSetProductionStage={setProductionStage} onSelect={toggleOrderSelection} isSelected={selectedOrders.has(order.id)} onOpenDetail={(o) => { setDetailOrder(o); setDetailTab('info'); }} onDelete={async () => {
+                  await deleteOrder(order.id);
+                  await fetchOrders();
+                }}
+              />
             ))
           )}
         </div>
@@ -460,7 +471,7 @@ const EmptyState = memo(() => (
 EmptyState.displayName = 'EmptyState';
 
 // ========== ORDER CARD ==========
-const OrderCard = memo(({ order, onDeliver, onEdit, onOpenRemito, onPrintLabel, onStatusChange, onCancel, onAddNote, onAddPayment, onDuplicate, onSaveTemplate, onSetPriority, onSetProductionStage, onSelect, isSelected, onOpenDetail }: {
+const OrderCard = memo(({ order, onDeliver, onEdit, onOpenRemito, onPrintLabel, onStatusChange, onCancel, onAddNote, onAddPayment, onDuplicate, onSaveTemplate, onSetPriority, onSetProductionStage, onSelect, isSelected, onOpenDetail, onDelete }: {
   order: Order;
   onDeliver: (orderId: string, itemId: string, variantId: string, pendingQty: number, desc: string) => void;
   onEdit: (order: Order) => void;
@@ -477,6 +488,7 @@ const OrderCard = memo(({ order, onDeliver, onEdit, onOpenRemito, onPrintLabel, 
   onSelect: (orderId: string) => void;
   isSelected: boolean;
   onOpenDetail: (order: Order) => void;
+  onDelete: (orderId: string) => void;
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const totalAmount = order.total_amount || 0;
@@ -528,6 +540,9 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
                 const designLabel = dv === 'ok' ? 'DISEÑO OK' : dv === 'warn' ? 'DISEÑO AJUSTADO' : dv === 'bad' ? (approved ? 'PIXELADO APROBADO' : 'PIXELADO') : 'CON DISEÑO';
                 return <span title={order.design_product || undefined} className={cn('flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md', designCfg)}>{dv === 'bad' && approved ? <CheckCheck className="w-2.5 h-2.5" /> : <Palette className="w-2.5 h-2.5" />} {designLabel}</span>;
               })()}
+              {typeof order.design_quantity === 'number' && order.design_quantity > 1 && <span className="flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"><Package className="w-2.5 h-2.5" /> ×{order.design_quantity}</span>}
+              {order.design_type === '3d' && <span className="flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md bg-cyan-100 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-300"><Box className="w-2.5 h-2.5" /> 3D</span>}
+              {order.design_type === 'subli' && <span className="flex items-center gap-1 px-2 py-0.5 text-[8px] font-black rounded-md bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300"><Flame className="w-2.5 h-2.5" /> SUBLI</span>}
               {order.notes && order.notes.length > 0 && <StickyNote className="w-3 h-3 text-amber-500" />}
               {order.photos && order.photos.length > 0 && <Camera className="w-3 h-3 text-indigo-500" />}
             </div>
@@ -581,6 +596,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
             <ActionBtn icon={DollarSign} label="Pago" onClick={(e) => { e.stopPropagation(); onAddPayment(order.id); }} color="emerald" />
             <ActionBtn icon={Eye} label="Detalle" onClick={(e) => { e.stopPropagation(); onOpenDetail(order); }} color="brand" />
             {order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && <ActionBtn icon={XCircle} label="Cancelar" onClick={(e) => { e.stopPropagation(); onCancel(order.id); }} color="rose" />}
+            <ActionBtn icon={PackageX} label="Eliminar" onClick={(e) => { e.stopPropagation(); onDelete(order.id); }} color="rose" />
           </div>
 
           {/* Priority */}
@@ -824,6 +840,7 @@ const normItems = useMemo(() => normalizeOrderItems(order.items), [order.items])
                 <InfoCard label="Seña" value={ARS.format(advancePayment)} color="emerald" />
                 <InfoCard label="Debe" value={ARS.format(debt)} color={debt > 0 ? 'rose' : 'emerald'} />
                 <InfoCard label="Unidad" value={(order.businessUnit || '').replace('_', ' ')} />
+                <InfoCard label="Tipo" value={order.design_type === '3d' ? 'Impresión 3D' : order.design_type === 'subli' ? 'Sublimación' : '—'} />
               </div>
 
               {/* Priority */}

@@ -57,9 +57,16 @@ export const useSublimationStore = create<SublimationDesignState>((set, get) => 
     const companyId = useTenantStore.getState().activeCompanyId;
     if (!companyId) throw new Error('No hay compañía activa.');
 
+    const cleanedData: Record<string, any> = Object.fromEntries(
+      Object.entries(data).map(([key, value]) => [
+        key,
+        value === '' ? null : value
+      ])
+    );
+
     const { data: row, error } = await supabase
       .from('sublimation_designs')
-      .insert([{ ...data, company_id: companyId }])
+      .insert([{ ...cleanedData, company_id: companyId }] as any)
       .select()
       .single();
 
@@ -73,9 +80,16 @@ export const useSublimationStore = create<SublimationDesignState>((set, get) => 
   },
 
   updateDesign: async (id, data) => {
+    const cleanedData: Record<string, any> = Object.fromEntries(
+      Object.entries(data).map(([key, value]) => [
+        key,
+        value === '' ? null : value
+      ])
+    );
+
     const { data: row, error } = await supabase
       .from('sublimation_designs')
-      .update(data)
+      .update(cleanedData as any)
       .eq('id', id)
       .select()
       .single();

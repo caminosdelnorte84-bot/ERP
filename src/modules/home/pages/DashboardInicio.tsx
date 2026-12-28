@@ -14,6 +14,7 @@ import {
   Sparkles,
   LayoutGrid,
   BarChart3,
+  BarChart2,
   Truck,
   FileText,
   CircleDollarSign,
@@ -25,7 +26,6 @@ import {
   Palette,
   PackageOpen,
   Frame,
-  Scissors,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -49,7 +49,6 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
       { name: 'Punto de Venta', path: '/ventas', icon: ShoppingCart, color: 'from-emerald-500 to-emerald-600' },
       { name: 'Pedidos', path: '/pedidos', icon: Route, color: 'from-indigo-500 to-indigo-600', module: 'orders' },
       { name: 'Remitos', path: '/remitos', icon: Truck, color: 'from-amber-500 to-amber-600' },
-      { name: 'A Fabricar', path: '/produccion', icon: Scissors, color: 'from-rose-500 to-rose-600' },
     ],
   },
   {
@@ -74,6 +73,7 @@ const QUICK_ACCESS: QuickAccessGroup[] = [
   {
     label: 'Stock y Finanzas',
     items: [
+      { name: 'Panel BI', path: '/panel-bi', icon: BarChart2, color: 'from-blue-500 to-cyan-500' },
       { name: 'Inventario', path: '/inventario', icon: Package, color: 'from-blue-500 to-blue-600', module: 'inventory' },
       { name: 'Tesorería', path: '/tesoreria', icon: CircleDollarSign, color: 'from-cyan-500 to-cyan-600', module: 'finance' },
       { name: 'Finanzas', path: '/finanzas', icon: BarChart3, color: 'from-slate-500 to-slate-600', module: 'finance' },
@@ -250,7 +250,7 @@ const DashboardContent = memo(() => {
                 <span className="w-1 h-3 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
                 {group.label}
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {visibleItems.map((m) => {
                   const count = m.module ? prodCounts[m.path] : undefined;
                   return (

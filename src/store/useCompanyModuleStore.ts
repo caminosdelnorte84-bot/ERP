@@ -17,14 +17,20 @@ export const useCompanyModuleStore = create<CompanyModuleState>((set, get) => ({
   loadForCompany: async (companyId: string) => {
     const run = async () => {
       try {
+        // Leemos TODAS las filas del tenant (habilitadas y no). Así "todo
+        // desactivado" se respeta (lista vacía); el fallback a todo activo
+        // solo aplica cuando el tenant NO tiene configuración aún.
         const { data, error } = await (supabase as any)
           .from('company_modules')
-          .select('module_code')
-          .eq('company_id', companyId)
-          .eq('enabled', true);
+          .select('module_code, enabled')
+          .eq('company_id', companyId);
         if (error) throw error;
         if (data && data.length > 0) {
-          set({ enabledModules: data.map((d: any) => d.module_code) });
+          set({
+            enabledModules: data
+              .filter((d: { module_code: string; enabled: boolean }) => d.enabled)
+              .map((d: { module_code: string }) => d.module_code),
+          });
         } else {
           set({ enabledModules: ALL_MODULES });
         }

@@ -1,6 +1,6 @@
 import { useState, useEffect, memo } from "react";
 import { Edit, Plus } from 'lucide-react';
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { orderSchema, type OrderFormValues, type OrderItem } from "../schemas/orderSchema";
 import { useCatalogStore } from "../../../store/useCatalogStore";
@@ -11,7 +11,10 @@ import Swal from "sweetalert2";
 import type { Database } from "../../../shared/types/database.types";
 
 import { OrderMatrixModal } from "./OrderMatrixModal";
-import { OrderDesignLink, type OrderDesignMeta } from "./OrderDesignLink";
+import type { OrderDesignMeta } from "./OrderDesignLink";
+import { OrderHeader } from "./OrderHeader";
+import { OrderItems } from "./OrderItems";
+import { OrderActions } from "./OrderActions";
 
 interface OrderFormProps {
   orderToEdit?: {
@@ -21,6 +24,7 @@ interface OrderFormProps {
     status?: string;
     business_unit?: string;
     items?: OrderItem[];
+    notes?: string;
     total_amount?: number;
     advance_payment?: number;
     customer_id?: string;
@@ -28,6 +32,8 @@ interface OrderFormProps {
     design_product?: string | null;
     design_verdict?: 'ok' | 'warn' | 'bad' | null;
     design_client_approved?: boolean | null;
+    design_quantity?: number | null;
+    design_type?: string | null;
   } | null;
   onClose: () => void;
   onSuccess: () => void;
@@ -62,12 +68,47 @@ export const OrderForm = memo(
     const [designMeta, setDesignMeta] = useState<OrderDesignMeta>({
       designId: orderToEdit?.design_id || null,
       productName: orderToEdit?.design_product || null,
+      modelId: null,
+      quantity: typeof orderToEdit?.design_quantity === 'number' && orderToEdit.design_quantity >= 1
+        ? orderToEdit.design_quantity
+        : 1,
       verdict: orderToEdit?.design_verdict ?? null,
       clientApproved: orderToEdit?.design_client_approved || false,
     });
 
+    const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
+    const [newCustomerDraft, setNewCustomerDraft] = useState({ name: "", phone: "", cuit: "", email: "" });
+    const [newCustomerSaving, setNewCustomerSaving] = useState(false);
+
     const handleDesignMetaChange = (patch: Partial<OrderDesignMeta>) =>
       setDesignMeta((prev) => ({ ...prev, ...patch }));
+
+    const handleCreateCustomer = async () => {
+      const name = newCustomerDraft.name.trim();
+      if (!name || newCustomerSaving) return;
+      setNewCustomerSaving(true);
+      try {
+        const { addCustomer } = useCrmStore.getState();
+        await addCustomer({
+          name: name.toUpperCase(),
+          type: "MINORISTA",
+          phone: newCustomerDraft.phone.trim() || null,
+          email: newCustomerDraft.email.trim() || null,
+          cuit: newCustomerDraft.cuit.trim() || null,
+          balance: 0,
+          is_supplier: false,
+        });
+        const updated = useCrmStore.getState().balances;
+        const found = updated.find((c) => c.name === name.toUpperCase());
+        if (found) setSelectedClientId(found.id);
+        setNewCustomerDraft({ name: "", phone: "", cuit: "", email: "" });
+        setShowNewCustomerModal(false);
+      } catch (err) {
+        Swal.fire("Error", (err as Error).message, "error");
+      } finally {
+        setNewCustomerSaving(false);
+      }
+    };
 
     useEffect(() => {
       const sync = async () => {
@@ -77,7 +118,7 @@ export const OrderForm = memo(
       sync();
     }, [products, balances, fetchAllCatalogs, fetchBalances]);
 
-    const { register, control, handleSubmit, watch, setValue } =
+    const { control, handleSubmit, watch, setValue } =
       useForm<OrderFormValues>({
         resolver: zodResolver(orderSchema) as never,
         defaultValues: orderToEdit
@@ -91,6 +132,7 @@ export const OrderForm = memo(
               items: orderToEdit.items || [],
               totalAmount: Number(orderToEdit.total_amount || 0),
               advancePayment: Number(orderToEdit.advance_payment || 0),
+              notes: orderToEdit.notes || '',
             }
           : {
               dueDate: new Date().toISOString().split("T")[0],
@@ -100,13 +142,10 @@ export const OrderForm = memo(
               items: [],
               totalAmount: 0,
               advancePayment: 0,
+              notes: '',
             },
       });
 
-    const { fields, append, remove } = useFieldArray({
-      control,
-      name: "items",
-    });
     const watchItems = watch("items") || [];
 
     useEffect(() => {
@@ -165,6 +204,7 @@ export const OrderForm = memo(
           business_unit: data.businessUnit,
           total_amount: Number(data.totalAmount || 0),
           advance_payment: Number(data.advancePayment || 0),
+          notes: data.notes || '',
           items: data.items as never, // JSONB backup required by schema
           customer_id: selectedClientId === "CONSUMIDOR_FINAL" ? null : selectedClientId,
           design_id: designMeta.designId ?? null,
@@ -175,6 +215,12 @@ export const OrderForm = memo(
             designMeta.verdict === 'bad' && designMeta.clientApproved
               ? new Date().toISOString()
               : null,
+          design_quantity: designMeta.quantity,
+          design_type: designMeta.modelId
+            ? "3d"
+            : designMeta.designId
+              ? "subli"
+              : (orderToEdit?.design_type ?? null),
         };
 
         const upsertPayload: Database['public']['Tables']['orders']['Insert'] = orderToEdit
@@ -199,7 +245,7 @@ export const OrderForm = memo(
             order_id: savedOrder.id,
             variant_id: v.variantId || null,
             quantity: Number(v.quantityOrdered || 0),
-            price: 0 // Nota: El form actual no trae precio por variation en Hoja de Ruta, seteamos 0 por compatibilidad
+            unit_price: 0 // Nota: El form actual no trae precio por variation en Hoja de Ruta, seteamos 0 por compatibilidad
           }))
         ).filter(item => item.variant_id && item.quantity > 0);
 
@@ -231,32 +277,13 @@ export const OrderForm = memo(
       }
     };
 
-    const handleAddProductClick = async () => {
-      const productOptions = (products || [])
-        .map((p) => `<option value="${p.id}">${p.name}</option>`)
-        .join("");
-      const { value: selectedId } = await Swal.fire({
-        title: "BUSCAR PRENDA",
-        html: `<select id="sw-prod-id" class="swal2-input w-full! m-0! rounded-xl! dark:bg-slate-800 dark:text-white">
-               <option value="" disabled selected>Elegir del catálogo...</option>
-               ${productOptions}
-             </select>`,
-        showCancelButton: true,
-        customClass: { popup: "dark:bg-slate-900 rounded-3xl" },
-        preConfirm: () =>
-          (document.getElementById("sw-prod-id") as HTMLSelectElement).value,
-      });
-
-      if (selectedId) {
-        const p = products.find((x) => x.id === selectedId);
-        if (p)
-          append({
-            id: crypto.randomUUID(),
-            type: "PRODUCT",
-            productName: p.name,
-            variations: [],
-          });
-      }
+    const onValidationError = (errors: Record<string, { message?: string } | undefined>) => {
+      const messages = Object.values(errors).map((e) => e?.message).filter(Boolean) as string[];
+      const detail =
+        messages.length > 0
+          ? messages.slice(0, 3).join(" · ") + (messages.length > 3 ? ` · +${messages.length - 3} más` : "")
+          : "Revisá el formulario y completá los campos obligatorios.";
+      Swal.fire("Faltan datos para confirmar", detail, "warning");
     };
 
     return (
@@ -277,135 +304,35 @@ export const OrderForm = memo(
               </button>
             </header>
 
-            <form
-              onSubmit={handleSubmit(onSubmit)}
-              className="p-8 space-y-6 flex-1"
-            >
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label htmlFor="order-due-date" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                    Entrega Prometida
-                  </label>
-                  <input
-                    id="order-due-date"
-                    type="date"
-                    {...register("dueDate")}
-                    className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="order-business-unit" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                    Unidad
-                  </label>
-                  <select
-                    id="order-business-unit"
-                    {...register("businessUnit")}
-                    className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <option value="ROJO_SHOWROOM">ROJO SHOWROOM</option>
-                    <option value="RAICES">RAÍCES</option>
-                    <option value="UNIFORMES">UNIFORMES</option>
-                    <option value="RJ_CO">RJ&CO.</option>
-                  </select>
-                </div>
-              </div>
+            <OrderHeader
+              control={control}
+              selectedClientId={selectedClientId}
+              setSelectedClientId={setSelectedClientId}
+              balances={balances}
+              designMeta={designMeta}
+              handleDesignMetaChange={handleDesignMetaChange}
+              setShowNewCustomerModal={setShowNewCustomerModal}
+            />
 
-              <div className="space-y-1">
-                <label htmlFor="order-customer" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                  Cliente / Organización
-                </label>
-                <select
-                  id="order-customer"
-                  value={selectedClientId}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500"
-                >
-                  <option value="CONSUMIDOR_FINAL">👤 CONSUMIDOR FINAL</option>
-                  {(balances || []).map((c: CustomerBalance) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <OrderItems
+              control={control}
+              watchItems={watchItems}
+              products={products}
+              activeCompanyId={useTenantStore.getState().activeCompanyId}
+              setActiveMatrixIndex={setActiveMatrixIndex}
+            />
 
-              <OrderDesignLink value={designMeta} onChange={handleDesignMetaChange} />
-
-              <div className="grid grid-cols-2 gap-4 bg-emerald-50 dark:bg-emerald-900/10 p-6 rounded-3xl border border-emerald-100 dark:border-emerald-900/30">
-                <div className="space-y-1">
-                  <label htmlFor="order-total" className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">
-                    Total $
-                  </label>
-                  <input
-                    id="order-total"
-                    type="number"
-                    {...register("totalAmount")}
-                    className="w-full p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-emerald-900 dark:text-white font-black text-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="order-advance" className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">
-                    Seña $
-                  </label>
-                  <input
-                    id="order-advance"
-                    type="number"
-                    {...register("advancePayment")}
-                    className="w-full p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-emerald-900 dark:text-white font-black text-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-6 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
-                    Items del Pedido
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={handleAddProductClick}
-                    className="px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase"
-                  >
-                    + Prenda
-                  </button>
-                </div>
-
-                <div className="space-y-4">
-                  {fields.map((f, i) => (
-                    <div
-                      key={f.id}
-                      className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 rounded-3xl shadow-sm relative"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => remove(i)}
-                        aria-label={`Eliminar ${watchItems[i]?.productName || 'prenda'}`}
-                        className="absolute top-4 right-4 text-slate-300 hover:text-rose-500 transition-colors"
-                      >
-                        ✕
-                      </button>
-                      <h4 className="text-lg font-black text-slate-900 dark:text-white uppercase truncate pr-8">
-                        {watchItems[i]?.productName || "Cargando..."}
-                      </h4>
-                      <button
-                        type="button"
-                        onClick={() => setActiveMatrixIndex(i)}
-                        className="w-full mt-4 py-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-[10px] font-black text-slate-400 hover:border-blue-500 hover:text-blue-500 transition-colors uppercase tracking-widest"
-                      >
-                        {watchItems[i]?.variations?.length > 0
-                          ? "📦 EDITAR CANTIDADES"
-                          : "+ CONFIGURAR MATRIZ"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </form>
+            <OrderActions
+              onSubmit={onSubmit}
+              onClose={onClose}
+              isSubmitting={isSubmitting}
+              setIsSubmitting={setIsSubmitting}
+            />
 
             <footer className="p-8 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky bottom-0 z-20">
               <button
                 type="submit"
-                onClick={handleSubmit(onSubmit)}
+                onClick={handleSubmit(onSubmit, onValidationError)}
                 disabled={isSubmitting}
                 className="w-full py-5 bg-blue-600 hover:bg-blue-500 text-white rounded-3xl font-black text-sm uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-colors transition-transform transition-shadow"
               >
@@ -416,7 +343,7 @@ export const OrderForm = memo(
         </div>
 
         {activeMatrixIndex !== null && (() => {
-          const foundProduct = products.find(
+          const foundProduct = products?.find(
             (p) => p.name === watchItems[activeMatrixIndex]?.productName,
           );
           return foundProduct ? (
@@ -432,6 +359,93 @@ export const OrderForm = memo(
             />
           ) : null;
         })()}
+
+        {showNewCustomerModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+              onClick={() => setShowNewCustomerModal(false)}
+            />
+            <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <header className="px-6 pt-6 pb-4">
+                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Plus className="w-5 h-5 text-blue-600" />
+                  Nuevo cliente
+                </h3>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mt-1">
+                  Se creará y seleccionará automáticamente
+                </p>
+              </header>
+              <div className="px-6 space-y-3 pb-6">
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                    Nombre / Razón social <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    autoFocus
+                    value={newCustomerDraft.name}
+                    onChange={(e) => setNewCustomerDraft((d) => ({ ...d, name: e.target.value }))}
+                    placeholder="Ej. ACME SA"
+                    className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                      Teléfono
+                    </label>
+                    <input
+                      value={newCustomerDraft.phone}
+                      onChange={(e) => setNewCustomerDraft((d) => ({ ...d, phone: e.target.value }))}
+                      placeholder="+54 9 11 ..."
+                      className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                      CUIT
+                    </label>
+                    <input
+                      value={newCustomerDraft.cuit}
+                      onChange={(e) => setNewCustomerDraft((d) => ({ ...d, cuit: e.target.value }))}
+                      placeholder="30-12345678-9"
+                      className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={newCustomerDraft.email}
+                    onChange={(e) => setNewCustomerDraft((d) => ({ ...d, email: e.target.value }))}
+                    placeholder="ventas@acme.com"
+                    className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+              <footer className="px-6 pb-6 flex gap-3 bg-slate-50 dark:bg-slate-950/40">
+                <button
+                  type="button"
+                  onClick={() => setShowNewCustomerModal(false)}
+                  className="flex-1 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black text-xs uppercase tracking-widest hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateCustomer}
+                  disabled={!newCustomerDraft.name.trim() || newCustomerSaving}
+                  className="flex-1 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-colors"
+                >
+                  {newCustomerSaving ? "Creando..." : "Crear cliente"}
+                </button>
+              </footer>
+            </div>
+          </div>
+        )}
       </>
     );
   },

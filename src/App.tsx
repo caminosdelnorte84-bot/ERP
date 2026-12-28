@@ -12,18 +12,19 @@ const OmnichannelInbox = lazy(() => import("./modules/crm/pages/OmnichannelInbox
 const CustomerCRM = lazy(() => import("./modules/customers/CustomerCRM").then(m => ({ default: m.CustomerCRM })));
 const POSDashboard = lazy(() => import("./modules/pos/POSDashboard").then(m => ({ default: m.POSDashboard })));
 const ProfitabilityDashboard = lazy(() => import("./modules/inventory/pages/ProfitabilityDashboard").then(m => ({ default: m.ProfitabilityDashboard })));
-const WorkerDashboard = lazy(() => import("./modules/production/components/WorkerDashboard").then(m => ({ default: m.WorkerDashboard })));
 const QuoteDashboard = lazy(() => import("./modules/quotes/pages/QuoteDashboard").then(m => ({ default: m.QuoteDashboard })));
 const SupplierDashboard = lazy(() => import("./modules/inventory/pages/SupplierDashboard").then(m => ({ default: m.SupplierDashboard })));
 const DashboardInicio = lazy(() => import("./modules/home/pages/DashboardInicio").then(m => ({ default: m.DashboardInicio })));
+const PanelBi = lazy(() => import("./modules/home/pages/PanelBi").then(m => ({ default: m.PanelBi })));
 const SalesDashboard = lazy(() => import("./modules/inventory/pages/SalesDashboard").then(m => ({ default: m.SalesDashboard })));
 const ServicesDashboard = lazy(() => import("./modules/inventory/pages/ServicesDashboard").then(m => ({ default: m.ServicesDashboard })));
 const OrdersDashboard = lazy(() => import("./modules/orders/pages/OrdersDashboard").then(m => ({ default: m.OrdersDashboard })));
+const PurchaseRequestsDashboard = lazy(() => import("./modules/orders/pages/PurchaseRequestsDashboard").then(m => ({ default: m.PurchaseRequestsDashboard })));
 const InventoryDashboard = lazy(() => import("./modules/inventory/pages/InventoryDashboard").then(m => ({ default: m.InventoryDashboard })));
 const TreasuryDashboard = lazy(() => import("./modules/inventory/pages/TreasuryDashboard").then(m => ({ default: m.TreasuryDashboard })));
 const FinancialDashboard = lazy(() => import("./modules/inventory/pages/FinancialDashboard").then(m => ({ default: m.FinancialDashboard })));
+const EconomicDashboard = lazy(() => import("./modules/economic/EconomicDashboard").then(m => ({ default: m.EconomicDashboard })));
 const ProductionDashboard = lazy(() => import("./modules/production/components/ProductionDashboard").then(m => ({ default: m.ProductionDashboard })));
-const RawMaterialDashboard = lazy(() => import("./modules/inventory/components/RawMaterialDashboard").then(m => ({ default: m.RawMaterialDashboard })));
 const CurrentAccounts = lazy(() => import("./modules/accounts/CurrentAccounts").then(m => ({ default: m.CurrentAccounts })));
 const RemitosDashboard = lazy(() => import("./modules/orders/pages/RemitosDashboard").then(m => ({ default: m.RemitosDashboard })));
 const CostCalculator = lazy(() => import("./modules/finances/pages/CostCalculator").then(m => ({ default: m.CostCalculator })));
@@ -87,22 +88,23 @@ export default function App() {
             <Route path="rentabilidad" element={<ProfitabilityDashboard />} />
             <Route path="cotizador" element={<QuoteDashboard />} />
             <Route path="inicio" element={<DashboardInicio />} />
+            <Route path="panel-bi" element={<PanelBi />} />
             <Route path="tesoreria" element={<TreasuryDashboard />} />
             <Route path="finanzas" element={<FinancialDashboard />} />
+            <Route path="economico" element={<EconomicDashboard />} />
             <Route path="inventario" element={<InventoryDashboard />} />
             <Route path="ventas" element={<SalesDashboard />} />
             <Route path="pedidos" element={<OrdersDashboard />} />
-            <Route path="talleristas" element={<WorkerDashboard />} />
+            <Route path="a-comprar" element={<PurchaseRequestsDashboard />} />
             <Route path="proveedores" element={<SupplierDashboard />} />
             <Route path="produccion" element={<ProductionDashboard />} />
             <Route path="servicios" element={<ServicesDashboard />} />
             <Route path="pos" element={<POSDashboard />} />
-            <Route path="insumos" element={<RawMaterialDashboard />} />
             <Route path="ingreso-stock" element={<StockEntry />} />
             <Route path="egreso-stock" element={<StockWithdrawal />} />
             <Route path="historial-stock" element={<StockHistory />} />
             <Route path="calculadora" element={<CostCalculator />} />
-<Route path="recibo" element={<ReceiptPage />} />
+            <Route path="recibo" element={<ReceiptPage />} />
             <Route path="calculadora-3d" element={<Print3DCalculator />} />
             <Route path="calculadora-sublimacion" element={<SublimationCalculator />} />
             <Route path="produccion-3d" element={<PrintJobsPage />} />

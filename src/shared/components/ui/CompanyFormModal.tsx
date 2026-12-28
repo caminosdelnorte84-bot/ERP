@@ -31,7 +31,7 @@ const PROVINCIAS = [
   'Tierra del Fuego', 'Tucumán',
 ];
 
-const ALL_MODULE_CODES = ['orders','quotes','catalog','sublimation','printjobs','mockups','crm','inventory','finance'];
+const ALL_MODULE_CODES = ['orders','quotes','catalog','sublimation','printjobs','mockups','crm','inventory','finance','pieces'];
 
 const AVAILABLE_MODULES = [
   { code: 'orders', label: 'Pedidos', description: 'Gestión de pedidos de clientes' },
@@ -43,6 +43,7 @@ const AVAILABLE_MODULES = [
   { code: 'crm', label: 'CRM / Directorio', description: 'Clientes y cuentas corrientes' },
   { code: 'inventory', label: 'Stock y Compras', description: 'Inventario, insumos y proveedores' },
   { code: 'finance', label: 'Finanzas y Tesorería', description: 'Tesorería, finanzas y rentabilidad' },
+  { code: 'pieces', label: 'Piezas', description: 'Piezas de impresión 3D' },
 ];
 
 const initialState = {
@@ -85,19 +86,9 @@ export const CompanyFormModal = memo(({ isOpen, onClose, onSaved, onDeleted, edi
           postal_code: editCompany.postal_code || '',
           notes: editCompany.notes || '',
         });
-        // Fetch enabled modules
-        (supabase as any)
-          .from('company_modules')
-          .select('module_code')
-          .eq('company_id', editCompany.id)
-          .eq('enabled', true)
-          .then(({ data }: any) => {
-            if (data && data.length > 0) {
-              setSelectedModules(data.map((d: any) => d.module_code));
-            } else {
-              setSelectedModules(ALL_MODULE_CODES);
-            }
-          });
+        // Al editar se muestra la totalidad de los módulos marcados por defecto;
+        // el usuario puede desmarcar los que no quiera. (Antes solo cargaba los activos en base.)
+        setSelectedModules(ALL_MODULE_CODES);
       } else {
         setForm(initialState);
         setSelectedModules(ALL_MODULE_CODES);

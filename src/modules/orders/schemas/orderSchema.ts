@@ -27,12 +27,13 @@ export const orderSchema = z.object({
   businessUnit: z.enum(['GENERAL', 'RAICES', 'RJ_CO', 'BITA_IT', 'ROJO_SHOWROOM', 'UNIFORMES']),
   status: z.enum(['PENDING', 'PARTIAL', 'DELIVERED', 'CANCELLED']),
   dueDate: z.string().min(1, "La fecha es requerida"),
+  notes: z.string().trim().optional().default(''), // Notas o observaciones adicionales
 
   // LA BÓVEDA (Plata total y Seña)
   totalAmount: z.coerce.number().optional().default(0),
   advancePayment: z.coerce.number().optional().default(0),
 
-  items: z.array(orderItemSchema).min(1, 'Debe tener al menos un artículo (Prenda o Servicio)'),
+  items: z.array(orderItemSchema).min(0), // Hojas de ruta pueden ser solo de diseño (3D/sublimación) sin catálogo
 });
 
 // Tipos inferidos para TypeScript

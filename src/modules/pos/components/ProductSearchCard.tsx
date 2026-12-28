@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { type Product } from '../../../store/useCatalogStore';
-import { ARS } from '../../../shared/utils/format';
+import { ARS_2 } from '../../../shared/utils/format';
 import { cn } from '../../../shared/utils/cn';
 import { Package } from 'lucide-react';
 
@@ -36,7 +36,7 @@ export const ProductCard = memo(({ product, onAdd }: ProductCardProps) => (
         {product.name}
       </h3>
       <p className="mt-3 text-lg font-black text-brand dark:text-brand-400 tabular-nums">
-        {ARS.format(Number.parseFloat(String(product.price || 0)))}
+        {ARS_2.format(Number.parseFloat(String(product.price || 0)))}
       </p>
     </div>
   </button>
