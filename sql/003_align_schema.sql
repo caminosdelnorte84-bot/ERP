@@ -243,9 +243,11 @@ DECLARE
   qty_to_deduct numeric;
   company_id_val uuid;
 BEGIN
-  SELECT company_id INTO company_id_val FROM customers WHERE id = customer_id_param;
-  IF company_id_val IS NULL THEN
-    RAISE EXCEPTION 'Customer % not found or company_id not associated.', customer_id_param;
+  IF customer_id_param IS NOT NULL THEN
+    SELECT company_id INTO company_id_val FROM customers WHERE id = customer_id_param;
+    IF company_id_val IS NULL THEN
+      RAISE EXCEPTION 'Customer % not found or company_id not associated.', customer_id_param;
+    END IF;
   END IF;
 
   FOR item_data IN SELECT * FROM jsonb_array_elements(cart_items)

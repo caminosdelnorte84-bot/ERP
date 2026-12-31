@@ -58,7 +58,7 @@ interface QuoteRecord {
 }
 
 export function QuoteDashboard() {
-  const { products, fetchAllCatalogs } = useCatalogStore();
+  const { products, fetchAllCatalogs, inventory } = useCatalogStore();
 
   const [quotes, setQuotes] = useState<QuoteRecord[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -225,10 +225,16 @@ export function QuoteDashboard() {
         .eq('quote_id', quote.id);
       if (itemsError) throw itemsError;
 
+      // productId solo si el producto tiene variante default en el catálogo;
+      // create_order_atomic exige esa variante y fallaría si no existe.
+      const hasDefaultVariant = (productId?: string | null) =>
+        !!productId && inventory.some(v => v.product_id === productId && !v.size_id && !v.color_id);
+
       const mappedItems = (items || []).map((item, idx) => ({
         id: `template-item-${idx}`,
         type: 'PRODUCT' as const,
         productName: item.description || 'Producto',
+        ...(hasDefaultVariant(item.product_id) ? { productId: item.product_id } : {}),
         variations: [{
           sizeId: '',
           colorId: '',
@@ -258,11 +264,35 @@ export function QuoteDashboard() {
     }
   };
 
-  const handleDuplicate = (quote: QuoteRecord) => {
+  const handleDuplicate = async (quote: QuoteRecord) => {
     setSelectedClient(quote.customer_id);
     setQuoteNotes(quote.notes || '');
     setQuoteItems([emptyItem()]);
     setIsModalOpen(true);
+
+    // Copia los ítems del presupuesto original desde quote_items
+    try {
+      const { data: itemsData, error } = await supabase
+        .from('quote_items')
+        .select('product_id, description, quantity, unit_price')
+        .eq('quote_id', quote.id);
+      if (error) throw error;
+
+      if (itemsData && itemsData.length > 0) {
+        setQuoteItems(itemsData.map((item) => {
+          const product = products.find(p => p.id === item.product_id);
+          return {
+            product_id: item.product_id || '',
+            description: item.description || '',
+            quantity: Number(item.quantity) || 1,
+            unit_price: Number(item.unit_price) || 0,
+            unit_cost: Number((product as Product | undefined)?.cost_price) || 0,
+          };
+        }));
+      }
+    } catch (err) {
+      console.error('Error duplicando ítems del presupuesto:', err);
+    }
   };
 
   const handleDelete = async (quoteId: string) => {

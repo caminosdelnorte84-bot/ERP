@@ -337,7 +337,15 @@ export const POSDashboard = () => {
 
     setIsProcessing(true);
     try {
-      await processSale(selectedCustomer || null, cart as unknown as CatalogCartItem[], grandTotal);
+      // 046: el RPC usa un único método de pago. CTA_CTE si hay cuenta
+      // corriente (el guard de arriba asegura que haya cliente), TRANSFERENCIA
+      // si hay, EFECTIVO por defecto.
+      const hasTransfer = payments.some(p => {
+        const m = paymentMethods.find(pm => pm.id === p.method_id);
+        return m && m.name.toLowerCase().includes('transferencia');
+      });
+      const rpcMethod = hasCtaCtePayment ? 'CTA_CTE' : hasTransfer ? 'TRANSFERENCIA' : 'EFECTIVO';
+      await processSale(selectedCustomer || null, cart as unknown as CatalogCartItem[], grandTotal, rpcMethod);
 
       // Sumar puntos de fidelidad: 1 punto por unidad monetaria (ej. $1000 = 1000 puntos)
       const loyaltyPoints = Math.round(grandTotal);
@@ -345,26 +353,22 @@ export const POSDashboard = () => {
         awardLoyaltyPoints(selectedCustomer, loyaltyPoints, `Venta POS - ${cart.length} artículos`);
       }
 
-      const hasCtaCte = payments.some(p => {
+      // El CARGO de deuda ya lo inserta el RPC 046 (por el total, si es CTA_CTE).
+      // Si se pagó una parte en efectivo/transferencia, se registra ese abono.
+      const ctaCtePaid = payments.reduce((sum, p) => {
         const m = paymentMethods.find(pm => pm.id === p.method_id);
-        return m && (m.name.toLowerCase().includes('cuenta') || m.name.toLowerCase().includes('ctacte') || m.name.toLowerCase().includes('corriente'));
-      });
-      if (hasCtaCte && selectedCustomer) {
-        const ctaCteAmount = payments.reduce((sum, p) => {
-          const m = paymentMethods.find(pm => pm.id === p.method_id);
-          if (m && (m.name.toLowerCase().includes('cuenta') || m.name.toLowerCase().includes('ctacte') || m.name.toLowerCase().includes('corriente'))) {
-            return sum + p.amount;
-          }
-          return sum;
-        }, 0);
+        const isCtaCte = m && (m.name.toLowerCase().includes('cuenta') || m.name.toLowerCase().includes('ctacte') || m.name.toLowerCase().includes('corriente'));
+        return isCtaCte ? sum : sum + p.amount;
+      }, 0);
+      if (hasCtaCtePayment && selectedCustomer && ctaCtePaid > 0) {
         const success = await addMovement({
           customer_id: selectedCustomer,
-          movement_type: 'CARGO',
-          amount: ctaCteAmount,
+          movement_type: 'PAGO',
+          amount: ctaCtePaid,
           description: `Venta POS - ${cart.length} artículos`,
           date: new Date().toISOString(),
         });
-        if (!success) throw new Error('Falló el registro en Cuenta Corriente.');
+        if (!success) throw new Error('Falló el registro del abono en Cuenta Corriente.');
       }
 
       const sale: RecentSale = {

@@ -6,6 +6,7 @@ export interface Env {
   TELEGRAM_BOT_TOKEN: string;
   OLLAMA_BASE_URL: string;
   OLLAMA_MODEL: string;
+  COMPANY_ID: string; // tenant activo: UUID de companies(id)
 }
 
 // Webhook entry: receives messages from WhatsApp / Instagram / Telegram / FB
@@ -34,11 +35,15 @@ export default {
       }
       if (request.method === 'POST') {
         const payload = await request.json();
+        const ref = extractContactRef('whatsapp', payload);
+        const convId = await ensureConversation(env, 'whatsapp', ref);
         // Loop cerrado: recibir → DB → Ollama → responder → DB
-        const msg = await insertMessage(env, payload);
-        if (msg && msg.conversation_id) {
-          const botReply = await generateBotReply(msg.conversation_id, env);
-          if (botReply) await insertBotReply(env, msg.conversation_id, botReply);
+        if (convId) {
+          const ok = await insertMessage(env, payload, convId);
+          if (ok) {
+            const botReply = await generateBotReply(convId, env);
+            if (botReply) await insertBotReply(env, convId, botReply);
+          }
         }
         return new Response('EVENT_PROCESSED', { status: 200 });
       }
@@ -57,7 +62,8 @@ export default {
       }
       if (request.method === 'POST') {
         const payload = await request.json();
-        await insertMessage(env, payload);
+        const convId = await ensureConversation(env, 'instagram', extractContactRef('instagram', payload));
+        if (convId) await insertMessage(env, payload, convId);
         return new Response('EVENT_RECEIVED', { status: 200 });
       }
     }
@@ -65,10 +71,13 @@ export default {
     // Telegram webhook
     if (url.pathname === '/webhook/telegram') {
       const payload = await request.json();
-      const msg = await insertMessage(env, payload);
-      if (msg && msg.conversation_id) {
-        const botReply = await generateBotReply(msg.conversation_id, env);
-        if (botReply) await insertBotReply(env, msg.conversation_id, botReply);
+      const convId = await ensureConversation(env, 'telegram', extractContactRef('telegram', payload));
+      if (convId) {
+        const ok = await insertMessage(env, payload, convId);
+        if (ok) {
+          const botReply = await generateBotReply(convId, env);
+          if (botReply) await insertBotReply(env, convId, botReply);
+        }
       }
       return new Response('EVENT_PROCESSED', { status: 200 });
     }
@@ -92,7 +101,7 @@ async function insertMessage(env: Env, payload: unknown): Promise<{ conversation
         'Prefer': 'return=minimal',
       },
       body: JSON.stringify({
-        company_id: 'current-company-id',
+        company_id: env.COMPANY_ID,
         conversation_id: conversationId,
         direction: 'inbound',
         sender_type: 'contact',
@@ -152,7 +161,7 @@ async function insertBotReply(env: Env, conversationId: string, content: string)
         'Prefer': 'return=minimal',
       },
       body: JSON.stringify({
-        company_id: 'current-company-id',
+        company_id: env.COMPANY_ID,
         conversation_id: conversationId,
         direction: 'outbound',
         sender_type: 'bot',

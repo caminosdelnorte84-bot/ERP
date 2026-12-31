@@ -185,12 +185,17 @@ export const CostCalculator = () => {
   const results = useMemo(() => {
     const costKeys = currentCategory.variables.map(v => v.key);
     const baseCost   = costKeys.reduce((sum, k) => sum + (inputs[k] ?? 0), 0);
-    const withTax    = baseCost * (1 + (inputs.tax ?? 0) / 100);
-    const margin     = inputs.margin ?? 0;
-    const withMargin = margin < 100 ? withTax / (1 - margin / 100) : withTax;
-    const finalPrice = withMargin * (1 - (inputs.discount ?? 0) / 100);
-    const netProfit  = finalPrice - baseCost;
-    const realMargin = finalPrice > 0 ? ((finalPrice - baseCost) / finalPrice) * 100 : 0;
+    const taxRate    = Math.min(100, Math.max(0, inputs.tax ?? 0));
+    const margin     = Math.min(99.99, Math.max(0, inputs.margin ?? 0));
+    const discount   = Math.min(100, Math.max(0, inputs.discount ?? 0));
+    // El margen se aplica sobre el costo neto (sin impuestos) y el impuesto se agrega después,
+    // para que el IVA recolectado nunca se cuente como ganancia.
+    const withMargin = margin < 99.99 ? baseCost / (1 - margin / 100) : baseCost;
+    const withTax    = withMargin * (1 + taxRate / 100);
+    const finalPrice = withTax * (1 - discount / 100);
+    const netRevenue = finalPrice / (1 + taxRate / 100); // ingreso neto sin IVA
+    const netProfit  = netRevenue - baseCost;
+    const realMargin = netRevenue > 0 ? (netProfit / netRevenue) * 100 : 0;
     return { baseCost, withTax, withMargin, finalPrice, netProfit, realMargin };
   }, [inputs, currentCategory]);
 
@@ -445,10 +450,10 @@ export const CostCalculator = () => {
 
             {([
               { label: 'Costo neto total',                        value: fmt(results.baseCost),   color: 'text-slate-300' },
-              { label: `Con impuestos (${inputs.tax ?? 0}%)`,     value: fmt(results.withTax),    color: 'text-amber-400' },
               { label: `Con margen (${inputs.margin ?? 0}%)`,     value: fmt(results.withMargin), color: 'text-emerald-400' },
+              { label: `Con impuestos (${inputs.tax ?? 0}%)`,     value: fmt(results.withTax),    color: 'text-amber-400' },
               ...((inputs.discount ?? 0) > 0
-                ? [{ label: `Descuento (${inputs.discount}%)`, value: `- ${fmt(results.withMargin - results.finalPrice)}`, color: 'text-rose-400' }]
+                ? [{ label: `Descuento (${inputs.discount}%)`, value: `- ${fmt(results.withTax - results.finalPrice)}`, color: 'text-rose-400' }]
                 : []),
               { label: 'Ganancia neta estimada',                  value: fmt(results.netProfit),  color: 'text-indigo-400' },
             ] as { label: string; value: string; color: string }[]).map(row => (

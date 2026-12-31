@@ -292,7 +292,7 @@ export const Print3DCalculator = () => {
         quantity: qty,
         est_weight_g: inputs.pieceWeight * qty,
         est_time_h: Number((inputs.printTime * qty).toFixed(2)),
-        est_cost_total: Number(bd.cpTotal.toFixed(2)),
+        est_cost_total: Number((bd.cpTotal + bd.fixedProrated).toFixed(2)),
         est_price_total: Number(bd.roundedTotal.toFixed(2)),
         model_id: fromModelRef.current || null,
       });
@@ -610,6 +610,18 @@ export const Print3DCalculator = () => {
                 <span className="text-slate-400">Costo Producción del lote</span>
                 <span className="text-white font-bold">{new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(bd.cpTotal)}</span>
               </div>
+              {bd.fixedProrated > 0 && (
+                <div className="flex justify-between border-b border-slate-800 pb-2">
+                  <span className="text-slate-400">Costos fijos prorrateados ({inputs.fixedCostPercent}%)</span>
+                  <span className="text-amber-400 font-bold">{new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(bd.fixedProrated)}</span>
+                </div>
+              )}
+              {inputs.ownDesign && bd.designPlus > 0 && (
+                <div className="flex justify-between border-b border-slate-800 pb-2">
+                  <span className="text-slate-400">Plus diseño propio ({inputs.designBonus}%)</span>
+                  <span className="text-violet-400 font-bold">{new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(bd.designPlus)}</span>
+                </div>
+              )}
               <div className="flex justify-between border-b border-slate-800 pb-2">
                 <span className="text-slate-400">Precio con margen ({inputs.profitMargin}%) y IVA ({inputs.iva}%)</span>
                 <span className="text-indigo-400 font-bold">{new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(bd.priceWithIvaTotal)}</span>

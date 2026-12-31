@@ -86,7 +86,7 @@ interface CatalogState {
   updateProductComplete: (productId: string, updates: Partial<Product>) => Promise<void>;
   updateStock: (productId: string, sizeId: string, colorId: string, quantity: number) => Promise<void>;
   transformToFinished: (variantId: string, quantityToTransform: number) => Promise<void>; 
-  processSale: (customerId: string | null, cart: CartItem[], total: number) => Promise<void>;
+  processSale: (customerId: string | null, cart: CartItem[], total: number, paymentMethod?: 'EFECTIVO' | 'TRANSFERENCIA' | 'CTA_CTE') => Promise<void>;
   
   addService: (data: Omit<Service, 'id' | 'company_id'>) => Promise<Service>;
   addCustomer: (data: Omit<Customer, 'id' | 'balance' | 'company_id'>) => Promise<Customer>;
@@ -207,16 +207,21 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
     await get().fetchAllCatalogs();
   },
 
-  processSale: async (customerId, cart, total) => {
+  processSale: async (customerId, cart, total, paymentMethod = 'EFECTIVO') => {
+    const companyId = useTenantStore.getState().activeCompanyId;
+    if (!companyId) throw new Error('No hay compañía activa.');
     const cartItems = cart.map(item => ({
       variantId: item.variantId,
       qty: item.qty
     }));
 
-    const { error } = await supabase.rpc('process_sale_atomic', {
-      customer_id_param: customerId as string,
-      cart_items: cartItems,
-      total_amount_param: total,
+    // 046: registra la venta en `sales` y, si es CTA_CTE, el CARGO de deuda.
+    const { error } = await supabase.rpc('process_pos_sale_atomic', {
+      p_customer_id: customerId,
+      p_cart: cartItems,
+      p_total: total,
+      p_payment_method: paymentMethod,
+      p_company_id: companyId,
     });
     if (error) throw error;
     await get().fetchAllCatalogs();

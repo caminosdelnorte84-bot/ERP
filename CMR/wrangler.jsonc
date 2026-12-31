@@ -8,7 +8,8 @@
     "SUPABASE_SERVICE_KEY": "your-service-role-key-here",
     "WHATSAPP_VERIFY_TOKEN": "your-verify-token",
     "INSTAGRAM_APP_SECRET": "your-instagram-app-secret",
-    "TELEGRAM_BOT_TOKEN": "your-telegram-bot-token"
+    "TELEGRAM_BOT_TOKEN": "your-telegram-bot-token",
+    "COMPANY_ID": "00000000-0000-0000-0000-000000000000"
   },
   "routes": [
     { "pattern": "cmr.yourdomain.com/*", "zone_name": "yourdomain.com" }

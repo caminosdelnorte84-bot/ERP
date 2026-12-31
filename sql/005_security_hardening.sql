@@ -248,8 +248,10 @@ BEGIN
   IF caller_company_id IS NULL THEN
     RAISE EXCEPTION 'Access denied: no company associated with your profile.';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM customers WHERE id = customer_id_param AND company_id = caller_company_id) THEN
-    RAISE EXCEPTION 'Customer does not belong to your company.';
+  IF customer_id_param IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM customers WHERE id = customer_id_param AND company_id = caller_company_id) THEN
+      RAISE EXCEPTION 'Customer does not belong to your company.';
+    END IF;
   END IF;
   FOR item_data IN SELECT * FROM jsonb_array_elements(cart_items)
   LOOP
