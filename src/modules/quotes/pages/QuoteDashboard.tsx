@@ -5,6 +5,7 @@ import { useCatalogStore, type Product } from '../../../store/useCatalogStore';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { generateQuotePDF } from '../../../utils/printQuotePDF';
 import { formatAmount } from '../../../shared/utils/format';
+import { Database } from '../../../shared/types/database.types';
 
 const Swal = {
   fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {
@@ -173,7 +174,6 @@ export function QuoteDashboard() {
           total: totalAmount,
           notes: quoteNotes,
           status: 'PENDIENTE',
-          items: quoteItems as never,
         }])
         .select()
         .single();
@@ -240,7 +240,7 @@ export function QuoteDashboard() {
             colorId: '',
             quantity: Number(item.quantity) || 0,
             quantityDelivered: 0,
-          }],
+          } as OrderVariation],
         };
 
         if (hasDefaultVariant(item.product_id) && item.product_id !== null) {
@@ -252,12 +252,7 @@ export function QuoteDashboard() {
           type: 'PRODUCT';
           productName: string;
           productId?: string;
-          variations: {
-            sizeId: string;
-            colorId: string;
-            quantity: number;
-            quantityDelivered: number;
-          };
+          variations: OrderVariation[];
         };
       });
 
@@ -269,7 +264,7 @@ export function QuoteDashboard() {
         due_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
         total_amount: quote.total_amount || quote.total || 0,
         advance_payment: 0,
-        items: mappedItems,
+        items: mappedItems as unknown as OrderItem[],
       });
 
       // Marcar cotización como convertida

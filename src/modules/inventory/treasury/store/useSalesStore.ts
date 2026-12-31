@@ -3,7 +3,7 @@ import { supabase } from '../../../../lib/supabase';
 import { useTenantStore } from '../../../../store/useTenantStore';
 import type { Database } from '../../../../shared/types/database.types';
 
-export interface Variation { id: string; size: string; color: string; stock: number; [key: string]: unknown; }
+export interface Variation { id: string; size: string; color: string; stock: number; }
 
 export interface Product {
   id: string; sku: string; name: string; category: string; price: number;
@@ -50,22 +50,39 @@ fetchProducts: async () => {
   addProduct: async (productData) => {
     const companyId = useTenantStore.getState().activeCompanyId;
     if (!companyId) throw new Error('No hay company_id activo');
-    const { data, error } = await supabase.from('products').insert([{ ...productData, company_id: companyId }]).select().single();
+    // Explicitly exclude variations from insert to avoid schema conflict
+    const { variations: _variations, ...productDataClean } = productData;
+    const { data, error } = await supabase.from('products').insert([{ ...productDataClean, company_id: companyId }]).select().single();
     if (error) throw error;
     set((state) => ({ products: [data as unknown as Product, ...state.products] }));
   },
 
   updateProduct: async (id, updates) => {
     // Ensure updates only contains fields compatible with the database schema
+    // Explicitly list allowed fields - do NOT spread ...updates to avoid variations conflict
     const safeUpdates: Database['public']['Tables']['products']['Update'] = {
-      ...updates,
       cost: updates.cost !== undefined ? updates.cost : undefined,
+      base_price: updates.base_price !== undefined ? updates.base_price : undefined,
       notes: updates.notes !== undefined ? updates.notes : undefined,
       location: updates.location !== undefined ? updates.location : undefined,
     };
-    const { error } = await supabase.from('products').update(safeUpdates).eq('id', id);
+    const { error } = await supabase.from('products').update(safeUpdates as Database['public']['Tables']['products']['Update']).eq('id', id);
     if (error) throw error;
-    set((state) => ({ products: state.products.map(p => p.id === id ? { ...p, ...updates } : p) }));
+    // Apply updates to local state, but only the safe fields
+    set((state) => {
+      const updatedProduct = state.products.map(p => {
+        if (p.id === id) {
+          const updated = { ...p };
+          if (updates.cost !== undefined) updated.cost = updates.cost;
+          if (updates.base_price !== undefined) updated.base_price = updates.base_price;
+          if (updates.notes !== undefined) updated.notes = updates.notes;
+          if (updates.location !== undefined) updated.location = updates.location;
+          return updated;
+        }
+        return p;
+      });
+      return { products: updatedProduct };
+    });
   },
 
   updateProductStock: async (id, newStock, variationId) => {
