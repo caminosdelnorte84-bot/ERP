@@ -3,7 +3,8 @@ import { useToastStore } from '../../../store/useToastStore';
 import { STOCK_THRESHOLDS, type ProductVariant } from './useInventoryStore';
 
 export function effectiveMinStock(v: ProductVariant): number {
-  return (v.minStock != null && v.minStock > 0) ? v.minStock : STOCK_THRESHOLDS.min;
+  const minStock = v.minStock != null && typeof v.minStock === 'number' && v.minStock > 0 ? v.minStock : STOCK_THRESHOLDS.min;
+  return typeof minStock === 'number' ? minStock : STOCK_THRESHOLDS.min;
 }
 
 const alertedSession = new Set<string>();

@@ -33,6 +33,7 @@ export interface ProductVariant {
   size_id: string | null;
   color_id: string | null;
   stock_quantity: number;
+  minStock: number;
   base_quantity: number;
   finished_quantity: number;
   product_name?: string;

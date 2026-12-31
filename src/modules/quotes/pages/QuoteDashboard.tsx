@@ -230,18 +230,36 @@ export function QuoteDashboard() {
       const hasDefaultVariant = (productId?: string | null) =>
         !!productId && inventory.some(v => v.product_id === productId && !v.size_id && !v.color_id);
 
-      const mappedItems = (items || []).map((item, idx) => ({
-        id: `template-item-${idx}`,
-        type: 'PRODUCT' as const,
-        productName: item.description || 'Producto',
-        ...(hasDefaultVariant(item.product_id) ? { productId: item.product_id } : {}),
-        variations: [{
-          sizeId: '',
-          colorId: '',
-          quantity: Number(item.quantity) || 0,
-          quantityDelivered: 0,
-        }],
-      }));
+      const mappedItems = (items || []).map((item, idx) => {
+        const base: Record<string, unknown> = {
+          id: `template-item-${idx}`,
+          type: 'PRODUCT' as const,
+          productName: item.description || 'Producto',
+          variations: [{
+            sizeId: '',
+            colorId: '',
+            quantity: Number(item.quantity) || 0,
+            quantityDelivered: 0,
+          }],
+        };
+
+        if (hasDefaultVariant(item.product_id) && item.product_id !== null) {
+          base.productId = item.product_id as string;
+        }
+
+        return base as {
+          id: string;
+          type: 'PRODUCT';
+          productName: string;
+          productId?: string;
+          variations: {
+            sizeId: string;
+            colorId: string;
+            quantity: number;
+            quantityDelivered: number;
+          };
+        };
+      });
 
       await createOrder({
         customer_name: quote.customers?.name || 'Cliente sin nombre',

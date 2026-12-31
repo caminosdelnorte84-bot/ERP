@@ -3,16 +3,14 @@ import { supabase } from '../../../../lib/supabase';
 import { useTenantStore } from '../../../../store/useTenantStore';
 import type { Database } from '../../../../shared/types/database.types';
 
-type ProductInsert = Database['public']['Tables']['products']['Insert'];
-type ProductUpdate = Database['public']['Tables']['products']['Update'];
-
-export interface Variation { id: string; size: string; color: string; stock: number; }
+export interface Variation { id: string; size: string; color: string; stock: number; [key: string]: unknown; }
 
 export interface Product {
   id: string; sku: string; name: string; category: string; price: number;
   cost?: number; notes?: string; location?: string; stock: number;
   minStock: number; status: 'ACTIVE' | 'LOW_STOCK' | 'OUT_OF_STOCK';
   variations?: Variation[];
+  base_price?: number;
 }
 
 interface InventoryStore {
@@ -52,13 +50,20 @@ fetchProducts: async () => {
   addProduct: async (productData) => {
     const companyId = useTenantStore.getState().activeCompanyId;
     if (!companyId) throw new Error('No hay company_id activo');
-    const { data, error } = await supabase.from('products').insert([{ ...productData, company_id: companyId } as ProductInsert]).select().single();
+    const { data, error } = await supabase.from('products').insert([{ ...productData, company_id: companyId }]).select().single();
     if (error) throw error;
     set((state) => ({ products: [data as unknown as Product, ...state.products] }));
   },
 
   updateProduct: async (id, updates) => {
-    const { error } = await supabase.from('products').update(updates as ProductUpdate).eq('id', id);
+    // Ensure updates only contains fields compatible with the database schema
+    const safeUpdates: Database['public']['Tables']['products']['Update'] = {
+      ...updates,
+      cost: updates.cost !== undefined ? updates.cost : undefined,
+      notes: updates.notes !== undefined ? updates.notes : undefined,
+      location: updates.location !== undefined ? updates.location : undefined,
+    };
+    const { error } = await supabase.from('products').update(safeUpdates).eq('id', id);
     if (error) throw error;
     set((state) => ({ products: state.products.map(p => p.id === id ? { ...p, ...updates } : p) }));
   },
@@ -68,7 +73,7 @@ fetchProducts: async () => {
       const { error } = await supabase.rpc('update_product_stock_atomic', {
         p_product_id: id,
         p_new_stock: newStock,
-        p_variation_id: variationId || null
+        p_variation_id: variationId || undefined
       });
 
       if (error) throw error;
