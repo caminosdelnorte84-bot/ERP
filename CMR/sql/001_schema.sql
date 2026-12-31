@@ -1,9 +1,6 @@
 -- CMR Schema: Multi-channel CRM with WhatsApp, Instagram, Telegram, Facebook
 -- Created: 2026-08-30
 
--- Enable RLS
-ALTER DATABASE postgres SET "app.tenant_isolation" TO 'on';
-
 -- Contacts: Unified customer/lead registry
 CREATE TABLE IF NOT EXISTS cmr_contacts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -32,10 +29,10 @@ CREATE TABLE IF NOT EXISTS cmr_contacts (
   CONSTRAINT unique_email_per_company UNIQUE(company_id, email)
 );
 
-CREATE INDEX idx_cmr_contacts_company ON cmr_contacts(company_id);
-CREATE INDEX idx_cmr_contacts_whatsapp ON cmr_contacts(whatsapp_id) WHERE whatsapp_id IS NOT NULL;
-CREATE INDEX idx_cmr_contacts_instagram ON cmr_contacts(instagram_username) WHERE instagram_username IS NOT NULL;
-CREATE INDEX idx_cmr_contacts_telegram ON cmr_contacts(telegram_user_id) WHERE telegram_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cmr_contacts_company ON cmr_contacts(company_id);
+CREATE INDEX IF NOT EXISTS idx_cmr_contacts_whatsapp ON cmr_contacts(whatsapp_id) WHERE whatsapp_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cmr_contacts_instagram ON cmr_contacts(instagram_username) WHERE instagram_username IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cmr_contacts_telegram ON cmr_contacts(telegram_user_id) WHERE telegram_user_id IS NOT NULL;
 
 -- Channels: Configuration for each social network integration
 CREATE TABLE IF NOT EXISTS cmr_channels (
@@ -59,8 +56,8 @@ CREATE TABLE IF NOT EXISTS cmr_channels (
   CONSTRAINT unique_channel_per_company UNIQUE(company_id, channel_type, channel_name)
 );
 
-CREATE INDEX idx_cmr_channels_company ON cmr_channels(company_id);
-CREATE INDEX idx_cmr_channels_active ON cmr_channels(company_id, is_active) WHERE is_active = true;
+CREATE INDEX IF NOT EXISTS idx_cmr_channels_company ON cmr_channels(company_id);
+CREATE INDEX IF NOT EXISTS idx_cmr_channels_active ON cmr_channels(company_id, is_active) WHERE is_active = true;
 
 -- Conversations: Thread grouping messages per contact+channel
 CREATE TABLE IF NOT EXISTS cmr_conversations (
@@ -84,10 +81,10 @@ CREATE TABLE IF NOT EXISTS cmr_conversations (
   CONSTRAINT unique_contact_channel UNIQUE(contact_id, channel_id)
 );
 
-CREATE INDEX idx_cmr_conversations_company ON cmr_conversations(company_id);
-CREATE INDEX idx_cmr_conversations_status ON cmr_conversations(company_id, status);
-CREATE INDEX idx_cmr_conversations_assigned ON cmr_conversations(assigned_to) WHERE assigned_to IS NOT NULL;
-CREATE INDEX idx_cmr_conversations_last_msg ON cmr_conversations(company_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cmr_conversations_company ON cmr_conversations(company_id);
+CREATE INDEX IF NOT EXISTS idx_cmr_conversations_status ON cmr_conversations(company_id, status);
+CREATE INDEX IF NOT EXISTS idx_cmr_conversations_assigned ON cmr_conversations(assigned_to) WHERE assigned_to IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cmr_conversations_last_msg ON cmr_conversations(company_id, last_message_at DESC);
 
 -- Messages: All inbound/outbound messages
 CREATE TABLE IF NOT EXISTS cmr_messages (
@@ -119,10 +116,10 @@ CREATE TABLE IF NOT EXISTS cmr_messages (
   CONSTRAINT fk_claude_response FOREIGN KEY (claude_response_id) REFERENCES cmr_messages(id) ON DELETE SET NULL
 );
 
-CREATE INDEX idx_cmr_messages_company ON cmr_messages(company_id);
-CREATE INDEX idx_cmr_messages_conversation ON cmr_messages(conversation_id, created_at DESC);
-CREATE INDEX idx_cmr_messages_external ON cmr_messages(external_id) WHERE external_id IS NOT NULL;
-CREATE INDEX idx_cmr_messages_claude ON cmr_messages(conversation_id) WHERE processed_by_claude = true;
+CREATE INDEX IF NOT EXISTS idx_cmr_messages_company ON cmr_messages(company_id);
+CREATE INDEX IF NOT EXISTS idx_cmr_messages_conversation ON cmr_messages(conversation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cmr_messages_external ON cmr_messages(external_id) WHERE external_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cmr_messages_claude ON cmr_messages(conversation_id) WHERE processed_by_claude = true;
 
 -- RLS Policies
 ALTER TABLE cmr_contacts ENABLE ROW LEVEL SECURITY;
@@ -131,40 +128,48 @@ ALTER TABLE cmr_conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cmr_messages ENABLE ROW LEVEL SECURITY;
 
 -- Policy: Contacts
+DROP POLICY IF EXISTS "Users see contacts in their company" ON cmr_contacts;
 CREATE POLICY "Users see contacts in their company"
   ON cmr_contacts FOR SELECT
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
+DROP POLICY IF EXISTS "Users manage contacts in their company" ON cmr_contacts;
 CREATE POLICY "Users manage contacts in their company"
   ON cmr_contacts FOR ALL
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
 -- Policy: Channels
+DROP POLICY IF EXISTS "Users see channels in their company" ON cmr_channels;
 CREATE POLICY "Users see channels in their company"
   ON cmr_channels FOR SELECT
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
+DROP POLICY IF EXISTS "Users manage channels in their company" ON cmr_channels;
 CREATE POLICY "Users manage channels in their company"
   ON cmr_channels FOR ALL
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
 -- Policy: Conversations
+DROP POLICY IF EXISTS "Users see conversations in their company" ON cmr_conversations;
 CREATE POLICY "Users see conversations in their company"
   ON cmr_conversations FOR SELECT
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
+DROP POLICY IF EXISTS "Users manage conversations in their company" ON cmr_conversations;
 CREATE POLICY "Users manage conversations in their company"
   ON cmr_conversations FOR ALL
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
 -- Policy: Messages
+DROP POLICY IF EXISTS "Users see messages in their company" ON cmr_messages;
 CREATE POLICY "Users see messages in their company"
   ON cmr_messages FOR SELECT
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
+DROP POLICY IF EXISTS "Users manage messages in their company" ON cmr_messages;
 CREATE POLICY "Users manage messages in their company"
   ON cmr_messages FOR ALL
-  USING (company_id IN (SELECT company_id FROM user_companies WHERE user_id = auth.uid()));
+  USING (company_id = (SELECT company_id FROM profiles WHERE id = auth.uid()));
 
 -- Functions: Auto-update timestamps
 CREATE OR REPLACE FUNCTION update_cmr_updated_at()
@@ -175,14 +180,23 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trigger_cmr_contacts_updated_at
-  BEFORE UPDATE ON cmr_contacts
-  FOR EACH ROW EXECUTE FUNCTION update_cmr_updated_at();
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trigger_cmr_contacts_updated_at') THEN
+    CREATE TRIGGER trigger_cmr_contacts_updated_at
+      BEFORE UPDATE ON cmr_contacts
+      FOR EACH ROW EXECUTE FUNCTION update_cmr_updated_at();
+  END IF;
 
-CREATE TRIGGER trigger_cmr_channels_updated_at
-  BEFORE UPDATE ON cmr_channels
-  FOR EACH ROW EXECUTE FUNCTION update_cmr_updated_at();
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trigger_cmr_channels_updated_at') THEN
+    CREATE TRIGGER trigger_cmr_channels_updated_at
+      BEFORE UPDATE ON cmr_channels
+      FOR EACH ROW EXECUTE FUNCTION update_cmr_updated_at();
+  END IF;
 
-CREATE TRIGGER trigger_cmr_conversations_updated_at
-  BEFORE UPDATE ON cmr_conversations
-  FOR EACH ROW EXECUTE FUNCTION update_cmr_updated_at();
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trigger_cmr_conversations_updated_at') THEN
+    CREATE TRIGGER trigger_cmr_conversations_updated_at
+      BEFORE UPDATE ON cmr_conversations
+      FOR EACH ROW EXECUTE FUNCTION update_cmr_updated_at();
+  END IF;
+END $$;
