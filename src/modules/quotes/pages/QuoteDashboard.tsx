@@ -1,11 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
-import { useOrderStore } from '../../orders/store/useOrderStore';
+import { useOrderStore, type OrderItem, type OrderVariation } from '../../orders/store/useOrderStore';
 import { useCatalogStore, type Product } from '../../../store/useCatalogStore';
 import { useTenantStore } from '../../../store/useTenantStore';
 import { generateQuotePDF } from '../../../utils/printQuotePDF';
 import { formatAmount } from '../../../shared/utils/format';
-import { Database } from '../../../shared/types/database.types';
 
 const Swal = {
   fire: async (...args: [options?: import('sweetalert2').SweetAlertOptions]) => {

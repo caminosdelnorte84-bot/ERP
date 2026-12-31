@@ -50,9 +50,8 @@ fetchProducts: async () => {
   addProduct: async (productData) => {
     const companyId = useTenantStore.getState().activeCompanyId;
     if (!companyId) throw new Error('No hay company_id activo');
-    // Explicitly exclude variations from insert to avoid schema conflict
-    const { variations: _variations, ...productDataClean } = productData;
-    const { data, error } = await supabase.from('products').insert([{ ...productDataClean, company_id: companyId }]).select().single();
+    // Include variations to match DB schema (variations is Json type)
+    const { data, error } = await supabase.from('products').insert([{ ...productData, company_id: companyId, variations: productData.variations ?? ([] as any) }]).select().single();
     if (error) throw error;
     set((state) => ({ products: [data as unknown as Product, ...state.products] }));
   },
@@ -65,6 +64,7 @@ fetchProducts: async () => {
       base_price: updates.base_price !== undefined ? updates.base_price : undefined,
       notes: updates.notes !== undefined ? updates.notes : undefined,
       location: updates.location !== undefined ? updates.location : undefined,
+      variations: undefined, // Explicitly exclude variations to match DB schema
     };
     const { error } = await supabase.from('products').update(safeUpdates as Database['public']['Tables']['products']['Update']).eq('id', id);
     if (error) throw error;
