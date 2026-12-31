@@ -479,8 +479,8 @@ export function QuoteDashboard() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 print:hidden">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-2 print:hidden">
+        <div className="relative w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -490,12 +490,12 @@ export function QuoteDashboard() {
             className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold dark:text-white focus:border-indigo-500 transition-colors"
           />
         </div>
-        <div className="flex gap-1 overflow-x-auto">
+        <div className="flex flex-col sm:flex-row gap-2 overflow-x-auto w-full">
           {['ALL', 'PENDIENTE', 'APROBADO', 'ENVIADO', 'RECHAZADO'].map(status => (
             <button
               key={status}
               onClick={() => setStatusFilter(status)}
-              className={`px-3 py-2 rounded-xl text-[9px] font-black uppercase whitespace-nowrap transition-colors ${
+              className={`flex-1 px-2 py-1.5 rounded-xl text-[8px] font-black uppercase whitespace-nowrap transition-colors ${
                 statusFilter === status
                   ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -506,7 +506,7 @@ export function QuoteDashboard() {
           ))}
         </div>
         <button onClick={() => setSortDir(d => d === 'desc' ? 'asc' : 'desc')}
-          className="flex items-center gap-1 px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors transition-transform active:scale-95">
+          className="flex-1 flex items-center gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[9px] font-black uppercase text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors transition-transform active:scale-95">
           <Calendar className="w-3 h-3" /> {sortDir === 'desc' ? 'Más recientes' : 'Más antiguos'}
         </button>
       </div>
@@ -514,7 +514,7 @@ export function QuoteDashboard() {
       {/* Quotes Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="w-full min-w-0 text-left">
             <thead className="bg-slate-50 dark:bg-slate-900 text-[9px] font-black uppercase text-slate-400 tracking-wider">
               <tr>
                 <th className="p-3">Número / Fecha</th>
@@ -527,7 +527,7 @@ export function QuoteDashboard() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
               {filteredQuotes.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-12 text-center">
+                  <td colSpan={5} className="p-12 text-center min-w-0">
                     <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <p className="text-sm font-bold text-slate-400">
                       {search || statusFilter !== 'ALL' ? 'Sin resultados para la búsqueda' : 'Sin presupuestos registrados'}
@@ -632,40 +632,40 @@ export function QuoteDashboard() {
                 </div>
 
                 {quoteItems.map((item, index) => (
-                  <div key={index} className="flex flex-col md:flex-row gap-2 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border dark:border-slate-700 items-start md:items-center">
-                    <div className="w-full md:w-1/3">
+                  <div key={index} className="flex flex-col sm:flex-row gap-2 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border dark:border-slate-700 items-start sm:items-center">
+                    <div className="w-full sm:w-1/2">
                       <select value={item.product_id} onChange={e => updateItemRow(index, 'product_id', e.target.value)}
-                        className="w-full p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-bold dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">
+                        className="w-full sm:w-100 p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-bold dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">
                         <option value="">-- Producto --</option>
                         {products.map(p => (
                           <option key={p.id} value={p.id}>{p.sku ? `${p.sku} | ` : ''}{p.name}</option>
                         ))}
                       </select>
                     </div>
-                    <div className="w-full md:w-1/4">
+                    <div className="w-full sm:w-1/3">
                       <input type="text" placeholder="Descripción" value={item.description}
                         onChange={e => updateItemRow(index, 'description', e.target.value)}
-                        className="w-full p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-medium dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
+                        className="w-full sm:w-100 p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-medium dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
                     </div>
-                    <div className="w-full md:w-20">
+                    <div className="w-full sm:w-1/6">
                       <input type="number" min="1" value={item.quantity}
                         onChange={e => updateItemRow(index, 'quantity', Number(e.target.value))}
-                        className="w-full p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-black text-center dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
+                        className="w-full sm:w-100 p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-black text-center dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
                     </div>
-                    <div className="w-full md:w-28">
+                    <div className="w-full sm:w-1/4">
                       <input type="number" value={item.unit_price}
                         onChange={e => updateItemRow(index, 'unit_price', Number(e.target.value))}
                         title="Precio de venta"
-                        className="w-full p-2.5 bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800 rounded-lg text-[10px] font-black text-emerald-600 dark:text-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-500" />
+                        className="w-full sm:w-100 p-2.5 bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800 rounded-lg text-[10px] font-black text-emerald-600 dark:text-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-500" />
                     </div>
-                    <div className="w-full md:w-24">
+                    <div className="w-full sm:w-1/6">
                       <input type="number" value={item.unit_cost || ''}
                         placeholder="Costo"
                         onChange={e => updateItemRow(index, 'unit_cost', Number(e.target.value))}
                         title="Costo real por unidad (insumos + blank)"
-                        className="w-full p-2.5 bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800 rounded-lg text-[10px] font-black text-rose-600 dark:text-rose-400 focus-visible:ring-2 focus-visible:ring-rose-500" />
+                        className="w-full sm:w-100 p-2.5 bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800 rounded-lg text-[10px] font-black text-rose-600 dark:text-rose-400 focus-visible:ring-2 focus-visible:ring-rose-500" />
                     </div>
-                    <div className="w-full md:w-28 text-right">
+                    <div className="w-full sm:w-1/3 text-right">
                       <span className="text-xs font-black text-slate-800 dark:text-white tabular-nums">{formatAmount(item.quantity * item.unit_price)}</span>
                     </div>
                     {quoteItems.length > 1 && (
@@ -678,14 +678,14 @@ export function QuoteDashboard() {
               </div>
 
               {/* Notes + Total */}
-              <div className="flex flex-col md:flex-row justify-between items-start pt-4 border-t dark:border-slate-700 gap-4">
-                <div className="w-full md:w-1/2">
+              <div className="flex flex-col sm:flex-row justify-between items-start pt-4 border-t dark:border-slate-700 gap-4">
+                <div className="w-full sm:w-full">
                   <label className="text-[9px] font-black uppercase text-slate-400 mb-1 block tracking-widest">Observaciones</label>
                   <textarea placeholder="Validez del precio, tiempos de entrega, etc."
                     value={quoteNotes} onChange={e => setQuoteNotes(e.target.value)}
-                    className="w-full p-3 bg-slate-50 dark:bg-slate-900 border dark:border-slate-700 rounded-xl dark:text-white font-medium resize-none text-xs" rows={3} />
+                    className="w-full sm:w-full p-3 bg-slate-50 dark:bg-slate-900 border dark:border-slate-700 rounded-xl dark:text-white font-medium resize-none text-xs" rows={3} />
                 </div>
-                <div className="w-full md:w-[42%] bg-slate-50 dark:bg-slate-900 p-5 rounded-xl border dark:border-slate-700">
+                <div className="w-full sm:w-[42%] bg-slate-50 dark:bg-slate-900 p-5 rounded-xl border dark:border-slate-700">
                   <div className="grid grid-cols-2 gap-x-6 gap-y-2 mb-4">
                     <div className="text-right">
                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Costo estimado</p>
