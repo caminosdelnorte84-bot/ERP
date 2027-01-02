@@ -36,6 +36,7 @@ import {
   Globe,
   Receipt,
   PiggyBank,
+  Building2,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -63,6 +64,7 @@ const getModuleForPath = (path: string) => {
   if (path === '/inventario' || path === '/proveedores') return 'inventory';
   if (path === '/tesoreria' || path === '/finanzas' || path === '/economico' || path === '/rentabilidad' || path === '/calculadora') return 'finance';
   if (path === '/piezas') return 'pieces';
+  if (path === '/mercadolibre') return 'mercadolibre';
   return null;
 };
 
@@ -133,6 +135,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { path: '/cotizador', label: 'Presupuestos B2B', icon: FileText, highlight: 'indigo' },
       { path: '/calculadora', label: 'Calculadora de Costos', icon: Calculator, highlight: 'indigo' },
       { path: '/recibo', label: 'Nuevo recibo', icon: Receipt, highlight: 'emerald' },
+      { path: '/mercadolibre', label: 'Mercado Libre', icon: Building2, highlight: 'sky' },
     ],
   },
 ];
