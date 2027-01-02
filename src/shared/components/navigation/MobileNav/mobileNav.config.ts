@@ -1,13 +1,14 @@
-import { 
-  LayoutDashboard, 
-  ShoppingCart, 
-  Package, 
-  Users, 
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  Package,
+  Users,
   BarChart,
   Truck,
   Wrench,
   Boxes,
   Palette,
+  Building2,
   } from "lucide-react";
 import type { NavItem } from "./mobileNav.types";
 
@@ -22,4 +23,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Servicios", href: "/servicios", icon: Wrench },
   { label: "Remitos", href: "/remitos", icon: Truck },
   { label: "Finanzas", href: "/finanzas", icon: BarChart, module: "finance" },
+  { label: "Mercado Libre", href: "/mercadolibre", icon: Building2, module: "mercadolibre" },
 ];

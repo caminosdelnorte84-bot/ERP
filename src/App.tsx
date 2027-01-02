@@ -46,6 +46,8 @@ const WebAndSocialDashboard = lazy(() => import("./modules/web/pages/WebAndSocia
 const SettingsPage = lazy(() => import("./modules/settings/SettingsPage").then(m => ({ default: m.SettingsPage })));
 const ProfilePage = lazy(() => import("./modules/settings/ProfilePage").then(m => ({ default: m.ProfilePage })));
 
+const MercadoLibrePage = lazy(() => import("./modules/mercadolibre/pages/MercadoLibrePage").then(m => ({ default: m.MercadoLibrePage })));
+
 import { Spinner } from "./shared/components/ui/Spinner";
 
 const LoadingFallback = () => (
@@ -119,6 +121,7 @@ export default function App() {
             <Route path="web-redes" element={<WebAndSocialDashboard />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="perfil" element={<ProfilePage />} />
+  <Route path="mercadolibre" element={<MercadoLibrePage />} />
             <Route path="" element={<Navigate to="/inicio" replace />} />
             <Route
               path="*"
