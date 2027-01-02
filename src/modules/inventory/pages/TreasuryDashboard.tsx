@@ -290,7 +290,7 @@ export const TreasuryDashboard = memo(() => {
       </div>
 
       {/* Money in Street */}
-      <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl border border-amber-200 dark:border-amber-800/50 p-4 flex items-center justify-between">
+      <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl border border-amber-200 dark:border-amber-800/50 p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center">
             <AlertCircle className="w-4 h-4 text-amber-600" />
@@ -428,13 +428,13 @@ export const TreasuryDashboard = memo(() => {
               <table className="w-full text-left">
                 <thead className="bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase text-slate-400 tracking-wider">
                   <tr>
-                    <th className="p-4">Fecha</th>
-                    <th className="p-4">Descripción</th>
-                    <th className="p-4">Categoría</th>
-                    <th className="p-4">Unidad</th>
-                    <th className="p-4">Cuenta</th>
-                    <th className="p-4 text-right">Monto</th>
-                    <th className="p-4 text-right">Acciones</th>
+                    <th className="p-2 sm:p-4">Fecha</th>
+                    <th className="p-2 sm:p-4">Descripción</th>
+                    <th className="p-2 sm:p-4">Categoría</th>
+                    <th className="p-2 sm:p-4">Unidad</th>
+                    <th className="p-2 sm:p-4">Cuenta</th>
+                    <th className="p-2 sm:p-4 text-right">Monto</th>
+                    <th className="p-2 sm:p-4 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
@@ -443,18 +443,18 @@ export const TreasuryDashboard = memo(() => {
                     const bu = tx.business_unit || tx.businessUnit || 'GENERAL';
                     return (
                       <tr key={tx.id} className="dark:text-white hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors group">
-                        <td className="p-4 text-xs font-bold text-slate-500">{new Date(tx.date).toLocaleDateString('es-AR')}</td>
-                        <td className="p-4">
+                        <td className="p-2 sm:p-4 text-xs font-bold text-slate-500">{new Date(tx.date).toLocaleDateString('es-AR')}</td>
+                        <td className="p-2 sm:p-4">
                           <p className="text-xs font-black uppercase">{tx.description || 'Sin descripción'}</p>
                           {tx.notes && <p className="text-[9px] text-slate-400 mt-0.5">{tx.notes}</p>}
                         </td>
-                        <td className="p-4"><span className="text-[8px] font-black bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded uppercase">{tx.category || 'VARIOS'}</span></td>
-                        <td className="p-4"><span className="text-[8px] font-black text-brand uppercase">{bu}</span></td>
-                        <td className="p-4"><span className="text-[9px] font-bold text-slate-500 uppercase">{method}</span></td>
-                        <td className={`p-4 text-right font-black tabular-nums text-sm ${tx.type === 'INCOME' ? 'text-emerald-500' : 'text-red-500'}`}>
+                        <td className="p-2 sm:p-4"><span className="text-[8px] font-black bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded uppercase">{tx.category || 'VARIOS'}</span></td>
+                        <td className="p-2 sm:p-4"><span className="text-[8px] font-black text-brand uppercase">{bu}</span></td>
+                        <td className="p-2 sm:p-4"><span className="text-[9px] font-bold text-slate-500 uppercase">{method}</span></td>
+                        <td className={`p-2 sm:p-4 text-right font-black tabular-nums text-sm ${tx.type === 'INCOME' ? 'text-emerald-500' : 'text-red-500'}`}>
                           {tx.type === 'INCOME' ? '+' : '-'}{ARS.format(Number(tx.amount || 0))}
                         </td>
-                        <td className="p-4 text-right">
+                        <td className="p-2 sm:p-4 text-right">
                           <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             <button onClick={() => openEdit(tx)} className="p-1.5 text-slate-400 hover:text-brand hover:bg-brand/10 rounded-lg transition-colors" title="Editar">
                               <Pencil className="w-3.5 h-3.5" />
@@ -513,7 +513,7 @@ export const TreasuryDashboard = memo(() => {
                 <input type="text" value={formDescription} onChange={e => setFormDescription(e.target.value)} placeholder="Ej: Pago proveedor, Venta online..."
                   className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-white focus:border-brand transition-colors uppercase" />
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Cuenta</label>
                   <select value={formPaymentMethod} onChange={e => setFormPaymentMethod(e.target.value)}
@@ -566,16 +566,18 @@ export const TreasuryDashboard = memo(() => {
               </button>
             </div>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3 items-end">
-                <div>
+              <div className="flex flex-col sm:flex-row sm:items-end gap-2 sm:gap-3">
+                <div className="flex-1">
                   <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Desde</label>
                   <select value={transferFrom} onChange={e => setTransferFrom(e.target.value)}
                     className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">
                     {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m.replace('_', ' ')}</option>)}
                   </select>
                 </div>
-                <div className="text-center pb-2"><ArrowRightLeft className="w-5 h-5 text-slate-400 mx-auto" /></div>
-                <div>
+                <div className="flex items-center justify-center py-1 sm:pb-3">
+                  <ArrowRightLeft className="w-5 h-5 text-slate-400 rotate-90 sm:rotate-0" />
+                </div>
+                <div className="flex-1">
                   <label className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Hacia</label>
                   <select value={transferTo} onChange={e => setTransferTo(e.target.value)}
                     className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black uppercase text-slate-700 dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">

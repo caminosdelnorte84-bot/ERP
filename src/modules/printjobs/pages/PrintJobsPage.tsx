@@ -26,6 +26,7 @@ import {
 } from '../types';
 import type { PrintJob3D } from '../types';
 import { useToastStore } from '../../../store/useToastStore';
+import { usePrintPieceStore } from '../store/usePrintPieceStore';
 import { Spinner } from '../../../shared/components/ui/Spinner';
 import { formatDate, hoursToTime, timeToHours } from '../../../shared/utils/format';
 import { NewJobFromRepoModal } from '../components/NewJobFromRepoModal';
@@ -53,6 +54,7 @@ export const PrintJobsPage = () => {
   const toast = useToastStore((s) => s.toast);
   const { jobs, isLoading, error, fetchJobs, setStatus, completeJob, deleteJob } =
     usePrintJobStore();
+  const { piecesByJob } = usePrintPieceStore();
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewJob, setShowNewJob] = useState(false);
   const [deliverTarget, setDeliverTarget] = useState<PrintJob3D | null>(null);
@@ -71,6 +73,14 @@ export const PrintJobsPage = () => {
     });
     return c;
   }, [jobs]);
+
+  const piecesCounts = useMemo(() => {
+    const p: Record<string, number> = {};
+    jobs.forEach((j) => {
+      p[j.id] = (piecesByJob[j.id]?.length ?? 0);
+    });
+    return p;
+  }, [jobs, piecesByJob]);
 
   const kpis = useMemo(() => {
     const activos = jobs.filter((j) => ACTIVE_STATUSES.includes(j.status as PrintJob3DStatus)).length;
@@ -392,6 +402,9 @@ export const PrintJobsPage = () => {
                       className="p-2 bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 rounded-lg transition-colors"
                     >
                       <Box size={14} aria-hidden />
+                      {piecesCounts[job.id] > 0 && (
+                        <span className="text-indigo-300 text-[6px] ml-1">{piecesCounts[job.id]}</span>
+                      )}
                     </button>
                   )}
                   {st === 'completado' && (

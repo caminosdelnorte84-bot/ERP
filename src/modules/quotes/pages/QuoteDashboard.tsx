@@ -479,7 +479,7 @@ export function QuoteDashboard() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-2 print:hidden">
+      <div className="flex flex-col sm:flex-row gap-2 overflow-x-auto w-full pb-1 scrollbar-hide print:hidden">
         <div className="relative w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
@@ -490,12 +490,12 @@ export function QuoteDashboard() {
             className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold dark:text-white focus:border-indigo-500 transition-colors"
           />
         </div>
-        <div className="flex flex-col sm:flex-row gap-2 overflow-x-auto w-full">
+        <div className="flex flex-col sm:flex-row gap-2 overflow-x-auto w-full pb-1">
           {['ALL', 'PENDIENTE', 'APROBADO', 'ENVIADO', 'RECHAZADO'].map(status => (
             <button
               key={status}
               onClick={() => setStatusFilter(status)}
-              className={`flex-1 px-2 py-1.5 rounded-xl text-[8px] font-black uppercase whitespace-nowrap transition-colors ${
+              className={`px-3 py-2 rounded-xl text-[9px] font-black uppercase whitespace-nowrap transition-colors flex-1 sm:flex-none ${
                 statusFilter === status
                   ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -504,11 +504,11 @@ export function QuoteDashboard() {
               {status === 'ALL' ? 'Todos' : status} <span className="ml-1 opacity-60">{statusCounts[status] || 0}</span>
             </button>
           ))}
+          <button onClick={() => setSortDir(d => d === 'desc' ? 'asc' : 'desc')}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[9px] font-black uppercase text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors transition-transform active:scale-95 sm:ml-auto">
+            <Calendar className="w-3 h-3" /> {sortDir === 'desc' ? 'Recientes' : 'Antiguos'}
+          </button>
         </div>
-        <button onClick={() => setSortDir(d => d === 'desc' ? 'asc' : 'desc')}
-          className="flex-1 flex items-center gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[9px] font-black uppercase text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors transition-transform active:scale-95">
-          <Calendar className="w-3 h-3" /> {sortDir === 'desc' ? 'Más recientes' : 'Más antiguos'}
-        </button>
       </div>
 
       {/* Quotes Table */}
@@ -633,7 +633,7 @@ export function QuoteDashboard() {
 
                 {quoteItems.map((item, index) => (
                   <div key={index} className="flex flex-col sm:flex-row gap-2 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border dark:border-slate-700 items-start sm:items-center">
-                    <div className="w-full sm:w-1/2">
+                    <div className="w-full sm:w-1/6">
                       <select value={item.product_id} onChange={e => updateItemRow(index, 'product_id', e.target.value)}
                         className="w-full sm:w-100 p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-bold dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500">
                         <option value="">-- Producto --</option>
@@ -642,7 +642,7 @@ export function QuoteDashboard() {
                         ))}
                       </select>
                     </div>
-                    <div className="w-full sm:w-1/3">
+                    <div className="w-full sm:w-1/6">
                       <input type="text" placeholder="Descripción" value={item.description}
                         onChange={e => updateItemRow(index, 'description', e.target.value)}
                         className="w-full sm:w-100 p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-medium dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
@@ -652,7 +652,7 @@ export function QuoteDashboard() {
                         onChange={e => updateItemRow(index, 'quantity', Number(e.target.value))}
                         className="w-full sm:w-100 p-2.5 bg-white dark:bg-slate-800 border dark:border-slate-600 rounded-lg text-[10px] font-black text-center dark:text-white focus-visible:ring-2 focus-visible:ring-brand-500" />
                     </div>
-                    <div className="w-full sm:w-1/4">
+                    <div className="w-full sm:w-1/6">
                       <input type="number" value={item.unit_price}
                         onChange={e => updateItemRow(index, 'unit_price', Number(e.target.value))}
                         title="Precio de venta"
@@ -665,7 +665,7 @@ export function QuoteDashboard() {
                         title="Costo real por unidad (insumos + blank)"
                         className="w-full sm:w-100 p-2.5 bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800 rounded-lg text-[10px] font-black text-rose-600 dark:text-rose-400 focus-visible:ring-2 focus-visible:ring-rose-500" />
                     </div>
-                    <div className="w-full sm:w-1/3 text-right">
+                    <div className="w-full sm:w-1/6 text-right">
                       <span className="text-xs font-black text-slate-800 dark:text-white tabular-nums">{formatAmount(item.quantity * item.unit_price)}</span>
                     </div>
                     {quoteItems.length > 1 && (
